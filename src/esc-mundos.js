@@ -2,7 +2,7 @@
    Todo lo quieto se junta por material (S → fuse); lo que se mueve va en this.anim. */
 import {THREE, mergeGeometries, rng, sstep, lerp, clamp, hash2, vnoise, fbm, LOWQ, M, HMAT, TM, canvasTex, phTex, dotTex, puffTex, blobTex, signTex, stoneTex, flat, inst, obj, house, santaFig, JACKETS, buildTree, mergeMeshes, geoOnly, fuse,
   BX, CY, CYX, TOR, DOME, SPH, PLN, roofGeo, GAUGE, boxU, o3, rep, WRAPS, bombilla, bombillasP} from './kit.js';
-import {mapaOf, atM, KG, KT, KB, BW, BD, ICE_Y, pondE, pisteD, riverD} from './esc-vias.js';
+import {mapaOf, atM, KG, KT, KB, BW, BD, ICE_Y, pondE, pisteD, riverD, AG_LOCK} from './esc-vias.js';
 import {TREN_DE, TIPOS} from './esc-trenes.js';
 import {Tren, V as VTREN} from './esc-tren.js';
 import {juntar, juntarG} from './esc-geo.js';
@@ -13,7 +13,7 @@ import {paisajeMat, BASE3} from './esc-cielo.js';
 import {horneaLuz, cambiaFocos} from './esc-luz.js';
 import {compacta} from './esc-ligero.js';
 import {nuevoNiv, espera} from './esc-nivel.js';
-import {R, VENT, uvFoto, terrenoMat, abetos, rocas, montones, via as viaReal, HIELO, casa as casaReal, farol, losa, hierbas, telegrafo, catenaria, cerca} from './esc-real.js';
+import {R, VENT, uvFoto, terrenoMat, abetos, rocas, montones, via as viaReal, carril, HIELO, casa as casaReal, farol, losa, hierbas, telegrafo, catenaria, cerca} from './esc-real.js';
 
 /* los cristales de las casas: la ventana de siempre, pero con el color por vértice para poder apagarla casa a casa */
 const MVC = new THREE.MeshBasicMaterial({map: VENT, vertexColors: true, color: new THREE.Color(1.45, 1.3, 1.1)}); MVC.userData.vivo = true;
@@ -31,6 +31,7 @@ const stripe = (a, b, k) => rep(canvasTex(64, 64, (g, w) => {g.fillStyle = a; g.
 const toldo = {r: C(0xffffff, {map: rep(stripe('#f7efe0', '#c41e2e', 'r').clone(), 5, 1), side: THREE.DoubleSide}), g: C(0xffffff, {map: rep(stripe('#f7efe0', '#1b6b48', 'g').clone(), 5, 1), side: THREE.DoubleSide}), b: C(0xffffff, {map: rep(stripe('#f7efe0', '#2a5aa8', 'b').clone(), 5, 1), side: THREE.DoubleSide})};
 Object.values(toldo).forEach(m => {m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.needsUpdate = true});
 X.cane = C(0xffffff, {roughness: .35, map: rep(canvasTex(64, 64, g => {g.fillStyle = '#fbf6ee'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#d0162a'; for (const x of [-64, 0, 64]) {g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 30, 64); g.lineTo(x + 94, 0); g.lineTo(x + 64, 0); g.closePath(); g.fill()}}, 'cane2'), 2, 4)});
+const _c = new THREE.Color();
 const PAL = [[1.9, .16, .2], [1.8, 1.15, .22], [.18, .62, 1.9], [.2, 1.6, .4], [1.8, .4, 1.3]];
 const _l = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _u = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
 /* lo que se queda marcado en la nieve */
@@ -46,7 +47,7 @@ const CFG = [
 const suelo = t => {const S = t.suelo, l = (S[0] + S[1] + S[2]) / 3, k = t.noche ? .6 : .85; return S.map(v => lerp(v, lerp(l, 1, .55), k))};
 export class Mundo {
   /* i: día - 1. q: estilo de partida (0 pueblo, 1 montaña, 2 polo); tema: colores del día (esc-dias.js); armado: el tren que ha armado quien mira (vagones y colores) */
-  constructor(i, tema, armado) {this.i = i; this.m = mapaOf(i); this.q = this.m.sem; this.tema = tema || null; const q = i; this.T = this.m.T; this.g = new THREE.Group(); this.anim = []; this.S = []; this.bulbs = [[], [], []]; this.smokeAt = []; this.r = rng(77 + q * 31); this.glows = []; this.focosL = []; this.bloq = []; this.taken = []; this.abetosN = []; this.arbolesN = []; this.cfg0 = {...CFG[this.q], ...(tema ? tema.tren : null), tipo: TREN_DE[i] || 'americana'}; this.cfg = {...this.cfg0, ...(armado || null)};
+  constructor(i, tema, armado) {this.i = i; this.m = mapaOf(i); this.q = this.m.sem; this.tema = tema || null; const q = i; this.T = this.m.T; this.ag = this.m.ag ? {...this.m.ag, lado: 0, pos: 0, u: 0, um: 0, bloq: false} : null; this.g = new THREE.Group(); this.anim = []; this.S = []; this.bulbs = [[], [], []]; this.smokeAt = []; this.r = rng(77 + q * 31); this.glows = []; this.focosL = []; this.bloq = []; this.taken = []; this.abetosN = []; this.arbolesN = []; this.cfg0 = {...CFG[this.q], ...(tema ? tema.tren : null), tipo: TREN_DE[i] || 'americana'}; this.cfg = {...this.cfg0, ...(armado || null)};
     // la luz de fuera: sol bajo del color del horizonte, luna o día de ventisca
     {const t = tema || BASE3[this.q], mz = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k), n = t.noche; this.sol = n ? {c: new THREE.Color(0xb2c0ea), k: .66, hs: new THREE.Color(0x6a7cb4), hg: new THREE.Color(0x2c2f42), hk: .3, lz: 1.45, ev: .84} : t.tormenta ? {c: new THREE.Color(0xd6e0f2), k: 1.1, hs: new THREE.Color(0xa8b8d4), hg: new THREE.Color(0x70747e), hk: .55, lz: 1.2, ev: 1.15} : {c: mz(0xffd8ae, t.cielo[3], .22), k: 2.8, hs: mz(0x93a8d6, t.cielo[1], .18), hg: new THREE.Color(0x50525e), hk: .62, lz: 1, ev: 1.56}}}
   /* ---------- ayudas ---------- */
@@ -102,7 +103,52 @@ export class Mundo {
     if (par === 'cueva') {const c = new Float32Array(pos.length), frio = new THREE.Color(...[[.05, .06, .1], [.06, .07, .11], [.06, .12, .2]][this.q]), cal = new THREE.Color(...[[1, .56, .22], [1, .6, .28], [.5, .78, 1.05]][this.q]), q2 = new THREE.Color(); for (let i = 0; i < pos.length / 3; i++) {const row = Math.floor(i / P), s = row * step * T.ds - T.ds * 2, d = Math.abs(((s - 4) % 6 + 9) % 6 - 3), hy = clamp((pos[i * 3 + 1] - T.y[((i0 + row * step) % N + N) % N]) / 6, 0, 1), k = Math.pow(d / 3, 1.5) * (.35 + .65 * Math.sin(hy * Math.PI * .8)), n2 = .75 + hash2(i, row) * .5; q2.copy(frio).lerp(cal, k * .62).multiplyScalar(n2 * .95); c.set([q2.r, q2.g, q2.b], i * 3)} g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const m = new THREE.Mesh(g, X.tunel); this.g.add(m); return m}
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; this.g.add(m); return m;
   }
-  *via() {yield* viaReal(this, atM)}
+  *via() {yield* viaReal(this, atM); if (this.ag) yield* this.aguja()}
+  /* ---------- la aguja (en algunos días): un ramal que sale de la vía principal y vuelve a ella más adelante. Quien mira la cambia tocándola;
+     se ve a qué lado va por la pala, la palanca, el farol (verde, recto; ámbar, por el ramal) y las luces que se encienden en el camino que va a tomar ---------- */
+  *aguja() {
+    const A = this.ag, T = this.T, T1 = A.R[1], Rm = A.ramal, i0 = Rm.i0, ds = T.ds, h = A.hacia, G = GAUGE, g = this.agG = new THREE.Group(); this.g.add(g);
+    // la vía del ramal (sin traviesas propias donde aún pisa las de la principal). El carril de fuera sale de la aguja; el de dentro, de donde acaba la pala
+    const sepAt = s => Rm.sep[clamp(Math.round(s / ds) - i0, 0, Rm.N - 1)];
+    const fin = (e, hm) => Math.sign(e) === -hm ? i0 + Rm.N : i0 + Rm.t1;   // un carril acaba en la llegada si va por fuera allí, o donde empieza la pala
+    yield* viaReal(this, atM, {T: T1, i0, n: Rm.N, salta: s => sepAt(s) < 1.15, carril: e => {const a = Math.sign(e) === -h ? i0 : i0 + Rm.t0; return [a, fin(e, A.hm) - a]}}); yield;
+    // las palas: el carril de dentro del ramal en el tramo en que se arrima a la vía principal. Giran sobre el talón: pegada (va por el ramal) o abierta
+    const pala = (a, n, e, tip) => {const P = new THREE.Group(), k = ((a + (tip ? 0 : n)) % T1.N + T1.N) % T1.N, c = Math.cos(T1.a[k]), sn = Math.sin(T1.a[k]), H = new THREE.Vector3(T1.x[k] - sn * e, T1.y[k], T1.z[k] + c * e);
+      const [pie, cab] = carril(T1, e, a, n, u => -Math.sign(e) * .16 * (tip ? u : 1 - u)); for (const [q, mt] of [[pie, R.oxido], [cab, R.carril]]) {q.translate(-H.x, -H.y, -H.z); const me = new THREE.Mesh(q, mt); me.castShadow = me.receiveShadow = true; P.add(me)} P.position.copy(H); g.add(P);
+      // la punta se abre hacia el eje de la vía principal: se prueba hacia qué lado hay que girar
+      const j = ((a + (tip ? n : 0)) % T1.N + T1.N) % T1.N, t = new THREE.Vector3(T1.x[j] - Math.sin(T1.a[j]) * e - H.x, 0, T1.z[j] + Math.cos(T1.a[j]) * e - H.z), th = .13 / Math.max(1, t.length()), q = t.clone().applyAxisAngle(UP, th).sub(t), ej = Math.sign(e) * -1;
+      P.userData.th = q.x * -Math.sin(T1.a[j]) * ej + q.z * Math.cos(T1.a[j]) * ej > 0 ? th : -th; return P};
+    A.pala = pala(i0, Rm.t0 + 1, h * G, false); A.palaM = pala(i0 + Rm.t1 - 1, Rm.N - Rm.t1 + 1, A.hm * G, true); yield;
+    // la palanca, del lado contrario al ramal: caseta verde, palanca con pomo rojo y farol en lo alto
+    {const p = atM(T, A.s + 1.5), e = h * (G + 2.55), x = p.x - Math.sin(p.a) * e, z = p.z + Math.cos(p.a) * e, y = this.gy(x, z) - .05, B = this.at(x, y, z, -p.a);
+      B(BX(1.7, .34, 1.2), X.log, 0, .17, 0); B(BX(.74, .92, .74), X.green, 0, .8, 0); B(BX(.86, .09, .86), X.gold, 0, 1.3, 0); B(CY(.09, .11, 2.3, 10), X.dark, 0, 2.4, 0); B(BX(.6, .66, .6), X.dark, 0, 3.86, 0); B(new THREE.ConeGeometry(.5, .36, 4).rotateY(Math.PI / 4), X.dark, 0, 4.37, 0); B(SPH(.11, 10, 8), X.gold, 0, 4.62, 0);
+      const P = new THREE.Group(); P.position.set(x, y, z); P.rotation.y = -p.a; g.add(P); const brazo = new THREE.Group(); brazo.position.set(0, 1.36, 0); P.add(brazo);
+      const ar = new THREE.Mesh(CY(.065, .065, 1.5, 8).translate(0, .75, 0), X.dark), po = new THREE.Mesh(SPH(.17, 12, 9).translate(0, 1.55, 0), X.red); ar.castShadow = po.castShadow = true; brazo.add(ar, po);
+      const ml = new THREE.MeshBasicMaterial({color: new THREE.Color(.3, 2.4, .6)}); ml.userData.vivo = true; const le = new THREE.Mesh(SPH(.36, 16, 12), ml); le.position.set(0, 3.86, 0); P.add(le);
+      A.brazo = brazo; A.lente = le; A.st = {x, y, z}; this.take(x, z, 1.4); this.agB = [[x, y + 2.2, z, 2.1]];
+      for (let d = 3; d <= 15; d += 3) for (const R0 of A.R) {const q = atM(R0, A.s + d); this.agB.push([q.x, q.y + 1, q.z, 2.4])}}
+    yield;
+    // luces del camino: una fila por el lado de fuera de cada camino, de los primeros metros tras la aguja. Se enciende la del que va a tomar el tren
+    A.luz = A.R.map((R0, r) => {const L = []; for (let d = 4; d <= 34; d += 1.75) {const q = atM(R0, A.s + d), e = (r ? -h : h) * (G + 2.1); L.push([q.x - Math.sin(q.a) * e, q.y + .1, q.z + Math.cos(q.a) * e, d])}
+      const mt = new THREE.MeshBasicMaterial({color: 0xffffff}); mt.userData.vivo = true; const im = new THREE.InstancedMesh(SPH(.17, 8, 6), mt, L.length); L.forEach(([x, y, z], i) => {o3.position.set(x, y, z); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); im.setColorAt(i, new THREE.Color(1, 1, 1))}); im.frustumCulled = false; g.add(im); return {im, L}}); o3.position.set(0, 0, 0); o3.updateMatrix();
+    this.agPose(0, 0);
+  }
+  /* la aguja en cada fotograma: lado es lo que se ha pedido (0 recto, 1 por el ramal) y pos, dónde está. No se mueve con el tren encima (desde AG_LOCK
+     antes de la aguja hasta que pasa el último coche): se queda pedido y cambia en cuanto pasa. El tren cambia de vuelta mientras va por el principio de la vuelta */
+  agPaso(dt, t) {
+    const A = this.ag, tr = this.tren, s = tr.s; A.bloq = s > A.s - AG_LOCK && s < A.s + tr.len + 2;
+    if (!A.bloq && A.pos !== A.lado) A.pos = A.lado;
+    if (s < A.s - AG_LOCK) {const R0 = A.R[A.pos]; if (tr.T !== R0) tr.T = R0}
+    this.agPose(dt, t);
+  }
+  agPose(dt, t) {
+    const A = this.ag, k = dt ? 1 - Math.exp(-7 * dt) : 1; A.u += (A.pos - A.u) * k; A.um += ((this.tren && this.tren.T === A.R[1] ? 1 : 0) - A.um) * k;
+    A.pala.rotation.y = A.pala.userData.th * (1 - A.u); A.palaM.rotation.y = A.palaM.userData.th * (1 - A.um); A.brazo.rotation.z = lerp(.52, -.52, A.u);
+    const pide = A.lado !== A.pos, bl = pide ? .45 + .55 * (Math.sin(t * 9) > 0 ? 1 : 0) : 1; A.lente.material.color.setRGB(lerp(.3, 2.6, A.u) * bl, lerp(2.4, 1.5, A.u) * bl, lerp(.6, .2, A.u) * bl);
+    for (let r = 0; r < 2; r++) {const {im, L} = A.luz[r], on = r ? A.u : 1 - A.u; L.forEach(([, , , d], i) => {const ch = .45 + .55 * Math.pow(.5 + .5 * Math.cos((d - t * 9) * .55), 3), v = on * ch * 2.1; _c.setRGB(.46 + v * 1.15, .48 + v * .82, .54 + v * .42); im.setColorAt(i, _c)}); im.instanceColor.needsUpdate = true}
+  }
+  /* la aguja a su sitio (recto) y el tren por la vía principal ya: al empezar una escena, que coloca el tren por su cuenta */
+  agRecta() {const A = this.ag; if (!A) return; A.lado = A.pos = 0; A.u = 0; if (this.tren) this.tren.T = this.T}
   /* ---------- puentes: viaducto de arcos de piedra, caballetes de madera o columnas de caramelo ---------- */
   *puentes() {
     const T = this.T, st = this.cfg.puente;
@@ -380,7 +426,7 @@ export class Mundo {
   modo(u) {if (u > 0) this.envolver(); if (this.domo) this.domo.visible = u > 0; this.caja.visible = u < 1; this.adorno.visible = u < .5; this.frente.visible = u < 1; if (this.au) {if (u >= 1 && this.au.parent !== this.domo) {this.domo.add(this.au); this.au.position.set(0, 92, -120); this.au.scale.set(2.6, 1.6, 1)} else if (u < 1 && this.au.parent !== this.caja) {this.caja.add(this.au); this.au.position.set(0, 60, -40); this.au.scale.set(1, 1, 1)}} for (const m of this.telas) {m.opacity = 1 - u; if (m.uniforms) m.uniforms.op.value = 1 - u; m.depthWrite = u <= 0}}
   puff(x, y, z, vx, vy, vz, sz, op, life) {const p = this.sm[this.smI = (this.smI + 1) % this.sm.length]; Object.assign(p, {l: 1, ml: life, x, y, z, vx, vy, vz, sz, op})}
   update(dt, t) {
-    if (!this.tren.parado) this.tren.step(dt); if (this.mas) for (const k of this.mas) k.step(dt); for (const f of this.anim) f(t, dt);
+    if (!this.tren.parado) this.tren.step(dt); if (this.ag && this.agG) this.agPaso(dt, t); if (this.mas) for (const k of this.mas) k.step(dt); for (const f of this.anim) f(t, dt);
     this.smT += dt; if (this.smT > .16 * Math.min(2.6, Math.max(.6, VTREN / Math.max(this.tren.v, .01)))) {this.smT = 0; {const ch = this.tren.cars[0].userData.chorro; if (ch && !this.tren.parado && !this.tren.inTunnel(0)) {const c0 = this.tren.cars[0], r = c0.rotation.y; for (const s of [-1, 1]) {_v2.set(ch.x, ch.y, s * ch.z); c0.localToWorld(_v2); this.g.worldToLocal(_v2); this.puff(_v2.x, _v2.y, _v2.z, Math.sin(r) * s * 3.4 + (Math.random() - .5), 2.2 + Math.random() * 1.4, Math.cos(r) * s * 3.4 + (Math.random() - .5), .8, .42, 1.1)}}} if (!this.tren.parado && !this.tren.inTunnel(0)) {this.g.updateWorldMatrix(true, false); const h = this.tren.chimney(_v2), c = h && this.g.worldToLocal(h); if (c)  this.puff(c.x, c.y, c.z, (Math.random() - .5) * .8, 3.6 + Math.random(), (Math.random() - .5) * .8, 1.5, .34, 2)} if (this.smokeAt.length && ++this.smC % 2) {const s = this.smokeAt[this.smC % this.smokeAt.length | 0] || this.smokeAt[0], q = this.smokeAt[Math.random() * this.smokeAt.length | 0]; this.puff(q.x, q.y, q.z, .3, 1.6, 0, 1.1, .26, 2.6)}}
     const pos = this.smG.attributes.position.array, sa = this.smG.attributes.sa.array; this.sm.forEach((p, i) => {if (p.l <= 0) {sa[i * 2 + 1] = 0; return} p.l -= dt / p.ml; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy *= Math.exp(-.5 * dt); p.sz += dt * 1.3; pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; sa[i * 2] = p.sz; sa[i * 2 + 1] = Math.max(0, p.l) * p.op}); this.smG.attributes.position.needsUpdate = this.smG.attributes.sa.needsUpdate = true;
   }

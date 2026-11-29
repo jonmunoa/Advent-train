@@ -12,11 +12,13 @@ const bola = (R, x, y, z, r) => R.distanceSqToPoint(_c.set(x, y, z)) < r * r ? M
 const chimenea = (M, x, z) => {let b = null, bd = 13; for (const c of M.smokeAt) {const d = Math.hypot(c.x - x, c.z - z); if (d < bd) {bd = d; b = c}} return b};
 
 /* qué hay bajo el rayo R (coordenadas de la maqueta, dirección unitaria) con el suelo a tg (null si no lo toca):
-   {k: 'arbol' | 'abeto' | 'casa' | 'hielo' | 'nieve' | 'cielo', …}   (casa lleva ib, su índice en M.bloq) */
+   {k: 'arbol' | 'abeto' | 'aguja' | 'casa' | 'hielo' | 'nieve' | 'cielo', …}   (casa lleva ib, su índice en M.bloq) */
 export function queToca(M, R, tg) {
   let k = null, bt = tg === null ? Infinity : tg + 1.5;
   for (const a of M.arbolesN || []) {const H = 50 * a.sc, r = 17 * a.sc; for (const [f, q] of [[.25, .9], [.5, .66], [.75, .4], [.95, .2]]) {const t = bola(R, a.x, a.y + H * f, a.z, r * q); if (t < bt) {bt = t; k = {k: 'arbol', x: a.x, y: a.y, z: a.z, h: H, r}}}}
   for (const a of M.abetosN || []) for (const [f, q] of [[.28, .36], [.52, .27], [.76, .17]]) {const t = bola(R, a.x, a.y + a.h * f, a.z, a.h * q + .45); if (t < bt) {bt = t; k = {k: 'abeto', x: a.x, y: a.y, z: a.z, h: a.h}}}
+  // la aguja: la palanca y la vía donde se separan los dos caminos (agB, esferas que apunta Mundo.aguja)
+  for (const [x, y, z, r] of M.agB || []) {const t = bola(R, x, y, z, r); if (t < bt) {bt = t; k = {k: 'aguja', x, y, z}}}
   const B = M.bloq || []; for (let ib = 0; ib < B.length; ib++) {
     const [x, z, ry, hw, hd, hh] = B[ib];
     const y = M.gy(x, z); _r.origin.copy(R.origin).sub(_o.set(x, y, z)).applyAxisAngle(UP, -ry); _r.direction.copy(R.direction).applyAxisAngle(UP, -ry);
