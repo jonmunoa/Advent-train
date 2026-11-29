@@ -13,6 +13,8 @@ const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), q1 = new THREE.Quatern
 let freeM = null;
 const freeMat = () => {if (freeM) return freeM; const cv = document.createElement('canvas'); cv.width = AD_W; cv.height = AD_H; drawAd(cv, {text: 'Tu marca aquí', sub: 'Toca el vagón para ponerla', bg: '#16213f', tag: 'Libre'}); return freeM = new THREE.MeshBasicMaterial({map: adTex(cv), toneMapped: false, color: new THREE.Color(.82, .82, .82)})};
 
+/* el gemelo apagado de un material que brilla: el mismo dibujo (cortinas, marcos) casi a oscuras */
+const OSC = new Map(), oscuro = m => {if (!OSC.has(m)) {const o = new THREE.MeshBasicMaterial({map: m.map, color: new THREE.Color(.045, .04, .035), side: m.side, fog: m.fog, toneMapped: m.toneMapped}); o.userData.vivo = true; OSC.set(m, o)} return OSC.get(m)};
 /* haz del faro: se apaga en los bordes y cerca de la cámara, para que no se vea el cono */
 const HAZ = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, vertexShader: 'varying vec3 n,p;varying float u;void main(){vec4 m=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;p=m.xyz;u=uv.y;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 n,p;varying float u;void main(){float k=pow(abs(dot(normalize(n),normalize(p)))+1e-4,3.2)*pow(max(u,0.),1.7)*smoothstep(9.,34.,-p.z);gl_FragColor=vec4(vec3(.2,.15,.08)*k,1.);}'});
 
@@ -20,7 +22,7 @@ export class Tren {
   /* trozos: deja el montaje en this.it para repartirlo entre fotogramas */
   constructor(par, T, o = {}) {this.it = this.haz(par, T, o); if (!o.trozos) while (!this.it.next().done);}
   *haz(par, T, {tipo = 'americana', body = 0x0e4a31, trim = 0xb3121f, cols = ['#8f1d24', '#16492f', '#1f3a6b', '#e6d8b8'], vagones = null, wagons = 0} = {}) {
-    this.T = T; this.s = 0; this.w = 0; this.v = V; this.vObj = V; this.g = new THREE.Group(); par.add(this.g); this.ads = []; this.wag = []; this.tipo = tipo; const D = this.def = TIPOS[tipo] || TIPOS.americana; this.clase = D.clase; this.nombre = D.nombre;
+    this.T = T; this.s = 0; this.w = 0; this.v = V; this.vObj = V; this.luz = true; this.g = new THREE.Group(); par.add(this.g); this.ads = []; this.wag = []; this.tipo = tipo; const D = this.def = TIPOS[tipo] || TIPOS.americana; this.clase = D.clase; this.nombre = D.nombre;
     const cb = laca(body), cr = laca(trim), mat = {cue: cb, tri: cr, cre: laca(0xf0e6d2), lac: TM.lac, lisa: LISA};
     yield; this.cars = D.loco({cb, cr, ...mat}); if (LOWQ) for (const c of this.cars) {yield; ligeraG(c)} this.maq = this.cars.length; let L = vagones || D.v; if (wagons && !vagones) L = Array.from({length: wagons}, (_, k) => D.v[k % D.v.length]);
     // vagones: los iguales comparten mallas instanciadas
@@ -35,7 +37,7 @@ export class Tren {
     yield; const L0 = this.cars[0], lp = L0.userData.lamp, lens = new THREE.Mesh(SPH(.21, 14, 10), M.lamp); lens.position.copy(lp); L0.add(lens);
     yield; if (lp.x < 3.5) lens.scale.setScalar(.8); const cg = new THREE.ConeGeometry(3.6, 20, 24, 1, true); cg.translate(0, -10, 0); cg.rotateZ(Math.PI / 2);
     yield; this.beam = new THREE.Mesh(cg, HAZ); this.beam.position.set(lp.x + .2, lp.y, lp.z); L0.add(this.beam);
-    yield; this.pose();
+    yield; this.pose(); if (LOWQ) this.recoge();
   }
   carS(i) {return this.s + this.off[i]}
   pose() {
@@ -44,7 +46,17 @@ export class Tren {
     for (const {W, im} of this.iv) {W.forEach((w, i) => im.forEach(q => q.setMatrixAt(i, w.matrix))); im.forEach(q => {q.instanceMatrix.needsUpdate = true})}
     for (const {l, r, im} of this.wl) {l.forEach((w, i) => {const th = this.w / w.r, k = w.r / r; q1.setFromAxisAngle(ZAX, w.z < 0 ? th : -th); if (w.z < 0) q1.premultiply(QFLIP); m2.compose(v1.set(w.x, w.y, w.z), q1, v2.set(k, k, 1)); m1.multiplyMatrices(this.cars[w.c].matrix, m2); im.forEach(q => q.setMatrixAt(i, m1))}); im.forEach(q => {q.instanceMatrix.needsUpdate = true})}
     const U = this.cars[0].userData; U.rods.forEach((r, i) => {const {x0 = -.6, y0 = RT + WB, r: rr = WB * .5} = r.userData, a = this.w / (rr * 2) + i * Math.PI / 2; r.position.x = x0 + Math.cos(a) * rr; r.position.y = y0 - Math.sin(a) * rr}); if (U.gira) for (const [o, v] of U.gira) o.rotation.z = -this.w * v * .12;
-    this.beam.visible = !this.inTunnel(0);
+    this.beam.visible = this.luz && !this.inTunnel(0);
+  }
+  /* las luces del tren (faro, cabina y ventanillas de los coches): lo que brilla es un material sin luces con el color por encima de 1, así que
+     apagarlas es cambiar a su gemelo oscuro solo en las mallas de este tren. El resto de maquetas, y la calle, no se enteran */
+  luces(on) {
+    if (on === this.luz) return; this.luz = on; this.recoge(); for (const [o, m, f] of this.lz) o.material = on ? m : f; this.beam.visible = on && !this.inTunnel(0)
+  }
+  /* las mallas que brillan. En el móvil cada una lleva su propia copia del material, marcada como «viva»: así la fusión de materiales baratos
+     (esc-ligero.js) no se la traga y se puede cambiar por separado (a costa de unas pocas llamadas de dibujo más por tren) */
+  recoge() {
+    if (this.lz) return; this.lz = []; this.g.traverse(o => {let m = o.material; if (!m || !m.isMeshBasicMaterial || m.transparent || m.color.r <= 1.2) return; if (LOWQ) {m = m.clone(); m.userData.vivo = true; o.material = m} this.lz.push([o, m, oscuro(m)])})
   }
   inTunnel(i) {const s = this.carS(i); return kindAt(this.T, s + 3) === KT || kindAt(this.T, s - 2) === KT}
   /* v va hacia vObj con inercia: arranca y frena como un tren de juguete, no de golpe. Sin mando, vObj = V y todo va como siempre */

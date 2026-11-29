@@ -10,23 +10,32 @@ const tex = new THREE.DataArrayTexture(DATA, W, H, CAPAS); tex.format = THREE.RG
 export const ULZ = {lzT: {value: tex}, lzI: {value: new THREE.Matrix4()}, lzF: {value: -1}, lzK: {value: 1}, lzP: {value: 340}, faP: {value: new THREE.Vector4(0, 0, 0, 0)}, faD: {value: new THREE.Vector3(1, 0, 0)}, ...(LOWQ ? {shT: {value: null}, shD: {value: null}, shM: {value: new THREE.Matrix4()}, shK: {value: new THREE.Vector4(0, 0, 0, 0)}, shDc: {value: -9}} : {})};
 const MAX = 5;   // luz más fuerte que cabe en el mapa
 
-/* mu: Mundo. Usa mu.focosL ([x, y, z, radio, r, g, b, fuerza]) y mu.bloq ([x, z, giro, medio ancho, medio fondo]: casas que dan sombra) */
-export function* horneaLuz(mu) {
-  const capa = mu.i % CAPAS, off = capa * W * H * 4, gy = new Float32Array(W * H), R = new Float32Array(W * H * 3); for (let j = 0; j < H; j++) {if (j % 60 === 59) yield; for (let i = 0; i < W; i++) gy[j * W + i] = mu.gy(-BW + (i + .5) * TX, -BD + (j + .5) * TZ)} let nq = 0;
-  for (const [x, y, z, r, cr, cg, cb, k] of mu.focosL) {if (++nq % 10 === 0) yield;
-    const i0 = Math.max(1, Math.floor((x - r + BW) / TX)), i1 = Math.min(W - 2, Math.ceil((x + r + BW) / TX)), j0 = Math.max(1, Math.floor((z - r + BD) / TZ)), j1 = Math.min(H - 2, Math.ceil((z + r + BD) / TZ)), B = r > 4 ? mu.bloq.filter(b => Math.hypot(b[0] - x, b[1] - z) < r + 5) : [];
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const n = j * W + i, px = -BW + (i + .5) * TX, pz = -BD + (j + .5) * TZ, dx = x - px, dz = z - pz, d2h = dx * dx + dz * dz; if (d2h > r * r) continue; const dy = y - gy[n]; if (dy < .05) continue;
-      const nx = (gy[n - 1] - gy[n + 1]) / (2 * TX), nz = (gy[n - W] - gy[n + W]) / (2 * TZ), d2 = d2h + dy * dy, d = Math.sqrt(d2), c = (nx * dx + dy + nz * dz) / (d * Math.sqrt(nx * nx + 1 + nz * nz)); if (c <= 0) continue;
-      const q = 1 - (d2h / (r * r)) ** 2; let e = k * (c * .85 + .15) * q * q / (1 + d2 / 5); if (e < .004) continue;
-      // casas en medio
-      for (const [bx, bz, ry, hw, hd] of B) {const ca = Math.cos(ry), sa = Math.sin(ry), ax = px - bx, az = pz - bz, ox = ax * ca - az * sa, oz = ax * sa + az * ca, vx = dx * ca - dz * sa, vz = dx * sa + dz * ca; let t0 = 0, t1 = 1, ok = true; for (const [o, v, h] of [[ox, vx, hw], [oz, vz, hd]]) {if (Math.abs(v) < 1e-6) {if (Math.abs(o) > h) ok = false; continue} let a = (-h - o) / v, b = (h - o) / v; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b)} if (ok && t1 > t0 + .01) {e *= .12; break}}
-      R[n * 3] += e * cr; R[n * 3 + 1] += e * cg; R[n * 3 + 2] += e * cb;
-    }
+/* la luz de un foco ([x, y, z, radio, r, g, b, fuerza]) sobre el mapa R; s = 1 la suma y s = −1 la quita (para encender y apagar una casa sin rehacerlo todo) */
+function aporta(mu, [x, y, z, r, cr, cg, cb, k], s, R, gy) {
+  const i0 = Math.max(1, Math.floor((x - r + BW) / TX)), i1 = Math.min(W - 2, Math.ceil((x + r + BW) / TX)), j0 = Math.max(1, Math.floor((z - r + BD) / TZ)), j1 = Math.min(H - 2, Math.ceil((z + r + BD) / TZ)), B = r > 4 ? mu.bloq.filter(b => Math.hypot(b[0] - x, b[1] - z) < r + 5) : [];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const n = j * W + i, px = -BW + (i + .5) * TX, pz = -BD + (j + .5) * TZ, dx = x - px, dz = z - pz, d2h = dx * dx + dz * dz; if (d2h > r * r) continue; const dy = y - gy[n]; if (dy < .05) continue;
+    const nx = (gy[n - 1] - gy[n + 1]) / (2 * TX), nz = (gy[n - W] - gy[n + W]) / (2 * TZ), d2 = d2h + dy * dy, d = Math.sqrt(d2), c = (nx * dx + dy + nz * dz) / (d * Math.sqrt(nx * nx + 1 + nz * nz)); if (c <= 0) continue;
+    const q = 1 - (d2h / (r * r)) ** 2; let e = k * (c * .85 + .15) * q * q / (1 + d2 / 5); if (e < .004) continue;
+    // casas en medio
+    for (const [bx, bz, ry, hw, hd] of B) {const ca = Math.cos(ry), sa = Math.sin(ry), ax = px - bx, az = pz - bz, ox = ax * ca - az * sa, oz = ax * sa + az * ca, vx = dx * ca - dz * sa, vz = dx * sa + dz * ca; let t0 = 0, t1 = 1, ok = true; for (const [o, v, h] of [[ox, vx, hw], [oz, vz, hd]]) {if (Math.abs(v) < 1e-6) {if (Math.abs(o) > h) ok = false; continue} let a = (-h - o) / v, b = (h - o) / v; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b)} if (ok && t1 > t0 + .01) {e *= .12; break}}
+    R[n * 3] += s * e * cr; R[n * 3 + 1] += s * e * cg; R[n * 3 + 2] += s * e * cb;
   }
-  yield; for (let n = 0; n < W * H; n++) {for (let c = 0; c < 3; c++) DATA[off + n * 4 + c] = Math.round(255 * Math.sqrt(clamp(R[n * 3 + c] / MAX, 0, 1))); DATA[off + n * 4 + 3] = Math.round(clamp((gy[n] + 12) / 72, 0, 1) * 255)}
+}
+/* del mapa de luz a la capa de la textura */
+function sube(mu, R, gy) {
+  const capa = mu.i % CAPAS, off = capa * W * H * 4; for (let n = 0; n < W * H; n++) {for (let c = 0; c < 3; c++) DATA[off + n * 4 + c] = Math.round(255 * Math.sqrt(clamp(R[n * 3 + c] / MAX, 0, 1))); DATA[off + n * 4 + 3] = Math.round(clamp((gy[n] + 12) / 72, 0, 1) * 255)}
   tex.addLayerUpdate(capa); tex.needsUpdate = true;
 }
+/* mu: Mundo. Usa mu.focosL ([x, y, z, radio, r, g, b, fuerza]) y mu.bloq ([x, z, giro, medio ancho, medio fondo]: casas que dan sombra).
+   Deja en mu.lzR y mu.lzGy la luz sumada y la altura del suelo, para cambiar luego un foco suelto (cambiaFocos) */
+export function* horneaLuz(mu) {
+  const gy = new Float32Array(W * H), R = new Float32Array(W * H * 3); for (let j = 0; j < H; j++) {if (j % 60 === 59) yield; for (let i = 0; i < W; i++) gy[j * W + i] = mu.gy(-BW + (i + .5) * TX, -BD + (j + .5) * TZ)} let nq = 0;
+  for (const f of mu.focosL) {if (++nq % 10 === 0) yield; aporta(mu, f, 1, R, gy)}
+  yield; mu.lzR = R; mu.lzGy = gy; sube(mu, R, gy);
+}
+/* suma (s = 1) o quita (s = −1) la luz de los focos idx de mu.focosL y vuelve a subir la capa: unos milisegundos, sin rehacer el mapa entero */
+export function cambiaFocos(mu, idx, s) {if (!mu.lzR) return; for (const i of idx) aporta(mu, mu.focosL[i], s, mu.lzR, mu.lzGy); sube(mu, mu.lzR, mu.lzGy)}
 const f1 = x => x.toFixed(1);
 /* vértice: posición en la maqueta y capa de luz */
 export const LUZ_VERT = `{vec4 wq=vec4(transformed,1.);

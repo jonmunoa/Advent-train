@@ -326,14 +326,45 @@ async def main():
         r = await pg.evaluate("({pulsa:document.getElementById('mK').classList.contains('pulsa'),hint:document.getElementById('mHint').hidden,vio:localStorage.getItem('advx-esc-mando')})")
         await pg.click('#mSil')
         check('tras usarlo, la pista y el brillo de la palanca se van y se recuerda', not r['pulsa'] and r['hint'] and r['vio'] == '1', str(r))
+        JS = "(()=>{const t=__esc.MU.get(__esc.E.k).tren;return {luz:t.luz,n:t.lz?t.lz.length:0,off:t.lz?t.lz.every(([o,m,f])=>o.material===f):false,on:t.lz?t.lz.every(([o,m,f])=>o.material===m):false,pr:document.getElementById('mLuz').getAttribute('aria-pressed'),otros:[...__esc.MU].filter(([n,x])=>x.tren!==t).every(([n,x])=>x.tren.luz)}})()"
+        await pg.click('#mLuz')
+        await pg.evaluate('__esc.step(.1)')
+        a = await pg.evaluate(JS)
+        await pg.click('#mLuz')
+        await pg.evaluate('__esc.step(.1)')
+        b2 = await pg.evaluate(JS)
+        check('el botón de luces apaga las ventanillas y el faro solo de este tren y las vuelve a encender', not a['luz'] and a['n'] > 0 and a['off'] and a['pr'] == 'false' and a['otros'] and b2['luz'] and b2['on'] and b2['pr'] == 'true', str([a, b2]))
+        await pg.click('#mLuz')
+        # casitas: tocar una casa apaga y enciende sus ventanas y la luz que echa sobre la nieve
+        PROY = "(x,y,z)=>{const m=__esc.MU.get(__esc.E.k),c=__esc.eng.camera;c.updateMatrixWorld(true);const w=m.g.matrixWorld.elements,P=[w[0]*x+w[4]*y+w[8]*z+w[12],w[1]*x+w[5]*y+w[9]*z+w[13],w[2]*x+w[6]*y+w[10]*z+w[14]],V=c.matrixWorldInverse.elements,J=c.projectionMatrix.elements,ap=(e,a,b,d)=>[e[0]*a+e[4]*b+e[8]*d+e[12],e[1]*a+e[5]*b+e[9]*d+e[13],e[2]*a+e[6]*b+e[10]*d+e[14],e[3]*a+e[7]*b+e[11]*d+e[15]],a=ap(V,...P),b=ap(J,a[0],a[1],a[2]);return [(b[0]/b[3]*.5+.5)*innerWidth,(1-(b[1]/b[3]*.5+.5))*innerHeight]}"
+        h = None
+        for _ in range(6):
+            h = await pg.evaluate("(()=>{const m=__esc.MU.get(__esc.E.k);if(!m||!m.cs||!m.cs.size)return null;const [ib]=[...m.cs][0],B=m.bloq[ib];return {ib,x:B[0],z:B[1],hh:B[5],y:m.gy(B[0],B[1])}})()")
+            if h:
+                break
+            await pg.click('#bPrev')
+            await pg.wait_for_timeout(500)
+            await pg.evaluate('__esc.step(3)')
+        await pg.evaluate(f"__esc.vista.setCine(false);__esc.vista.look({{t:[{h['x']},{h['y']}+3,{h['z']}],d:34,el:.55,az:.4}});__esc.step(1.5)")
+        sx, sy = await pg.evaluate(f"({PROY})({h['x']},{h['y']}+{h['hh']}*.4,{h['z']})")
+        ST = f"(()=>{{const m=__esc.MU.get(__esc.E.k),c=m.cs.get({h['ib']}),a=m.ventC.geometry.attributes.color;let s=0;for(const v of m.lzR)s+=v;return {{on:c.on,col:a.getX(c.r[0]),ap:m.apagadas,suma:s}}}})()"
+        s0 = await pg.evaluate(ST)
+        k1 = await pg.evaluate(f'__esc.toque({sx},{sy})')
+        await pg.evaluate('__esc.step(1.5)')
+        s1 = await pg.evaluate(ST)
+        await pg.evaluate(f'__esc.toque({sx},{sy})')
+        await pg.evaluate('__esc.step(1.5)')
+        s2 = await pg.evaluate(ST)
+        check('tocar una casa apaga sus ventanas y su luz sobre la nieve, y volver a tocarla la enciende', k1 == 'casa' and s0['on'] and not s1['on'] and s1['col'] < .02 and s1['ap'] == 1 and s1['suma'] < s0['suma'] - 1 and s2['on'] and s2['col'] == 1 and s2['ap'] == 0 and abs(s2['suma'] - s0['suma']) < .01, str([k1, s0, s1, s2]))
+        await pg.evaluate(f'__esc.toque({sx},{sy});__esc.step(1)')
         await pg.evaluate('__esc.mando(1)')
         await pg.evaluate('__esc.step(2.5)')
         v1 = await pg.evaluate('__esc.mando().v')
         await pg.click('#bPrev')
         await pg.wait_for_timeout(500)
         await pg.evaluate('__esc.step(3)')
-        r = await pg.evaluate("({st:__esc.st,p:__esc.mando().p,v:[...__esc.MU].map(([n,m])=>[m.tren.v,m.tren.vObj])})")
-        check('al cambiar de escaparate la palanca vuelve a «Paseo» y ningún tren se queda acelerado', v1 > 8 and r['st'] == 'dentro' and r['p'] == .4 and all(abs(a - 6.2) < .01 and abs(b - 6.2) < .01 for a, b in r['v']), str([v1, r]))
+        r = await pg.evaluate("({st:__esc.st,p:__esc.mando().p,luz:[...__esc.MU].every(([n,m])=>m.tren.luz),ap:[...__esc.MU].every(([n,m])=>!m.apagadas),v:[...__esc.MU].map(([n,m])=>[m.tren.v,m.tren.vObj])})")
+        check('al cambiar de escaparate la palanca vuelve a «Paseo», las luces y las casas a encendidas y ningún tren se queda acelerado', v1 > 8 and r['st'] == 'dentro' and r['p'] == .4 and r['luz'] and r['ap'] and all(abs(a - 6.2) < .01 and abs(b - 6.2) < .01 for a, b in r['v']), str([v1, r]))
         await pg.click('#bNext')
         await pg.wait_for_timeout(500)
         await pg.evaluate('__esc.step(3)')
