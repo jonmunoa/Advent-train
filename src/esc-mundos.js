@@ -4,7 +4,7 @@ import {THREE, mergeGeometries, rng, sstep, lerp, clamp, hash2, vnoise, fbm, LOW
   BX, CY, CYX, TOR, DOME, SPH, PLN, roofGeo, GAUGE, boxU, o3, rep, WRAPS, bombilla, bombillasP} from './kit.js';
 import {mapaOf, atM, KG, KT, KB, BW, BD, ICE_Y, pondE, pisteD, riverD} from './esc-vias.js';
 import {TREN_DE, TIPOS} from './esc-trenes.js';
-import {Tren} from './esc-tren.js';
+import {Tren, V as VTREN} from './esc-tren.js';
 import {juntar, juntarG} from './esc-geo.js';
 import {crowd, grupo, reflejo} from './esc-figuras.js';
 import {AC, acaba} from './esc-acabado.js';
@@ -369,7 +369,7 @@ export class Mundo {
   puff(x, y, z, vx, vy, vz, sz, op, life) {const p = this.sm[this.smI = (this.smI + 1) % this.sm.length]; Object.assign(p, {l: 1, ml: life, x, y, z, vx, vy, vz, sz, op})}
   update(dt, t) {
     if (!this.tren.parado) this.tren.step(dt); if (this.mas) for (const k of this.mas) k.step(dt); for (const f of this.anim) f(t, dt);
-    this.smT += dt; if (this.smT > .16) {this.smT = 0; {const ch = this.tren.cars[0].userData.chorro; if (ch && !this.tren.parado && !this.tren.inTunnel(0)) {const c0 = this.tren.cars[0], r = c0.rotation.y; for (const s of [-1, 1]) {_v2.set(ch.x, ch.y, s * ch.z); c0.localToWorld(_v2); this.g.worldToLocal(_v2); this.puff(_v2.x, _v2.y, _v2.z, Math.sin(r) * s * 3.4 + (Math.random() - .5), 2.2 + Math.random() * 1.4, Math.cos(r) * s * 3.4 + (Math.random() - .5), .8, .42, 1.1)}}} if (!this.tren.parado && !this.tren.inTunnel(0)) {this.g.updateWorldMatrix(true, false); const h = this.tren.chimney(_v2), c = h && this.g.worldToLocal(h); if (c)  this.puff(c.x, c.y, c.z, (Math.random() - .5) * .8, 3.6 + Math.random(), (Math.random() - .5) * .8, 1.5, .34, 2)} if (this.smokeAt.length && ++this.smC % 2) {const s = this.smokeAt[this.smC % this.smokeAt.length | 0] || this.smokeAt[0], q = this.smokeAt[Math.random() * this.smokeAt.length | 0]; this.puff(q.x, q.y, q.z, .3, 1.6, 0, 1.1, .26, 2.6)}}
+    this.smT += dt; if (this.smT > .16 * Math.min(2.6, Math.max(.6, VTREN / Math.max(this.tren.v, .01)))) {this.smT = 0; {const ch = this.tren.cars[0].userData.chorro; if (ch && !this.tren.parado && !this.tren.inTunnel(0)) {const c0 = this.tren.cars[0], r = c0.rotation.y; for (const s of [-1, 1]) {_v2.set(ch.x, ch.y, s * ch.z); c0.localToWorld(_v2); this.g.worldToLocal(_v2); this.puff(_v2.x, _v2.y, _v2.z, Math.sin(r) * s * 3.4 + (Math.random() - .5), 2.2 + Math.random() * 1.4, Math.cos(r) * s * 3.4 + (Math.random() - .5), .8, .42, 1.1)}}} if (!this.tren.parado && !this.tren.inTunnel(0)) {this.g.updateWorldMatrix(true, false); const h = this.tren.chimney(_v2), c = h && this.g.worldToLocal(h); if (c)  this.puff(c.x, c.y, c.z, (Math.random() - .5) * .8, 3.6 + Math.random(), (Math.random() - .5) * .8, 1.5, .34, 2)} if (this.smokeAt.length && ++this.smC % 2) {const s = this.smokeAt[this.smC % this.smokeAt.length | 0] || this.smokeAt[0], q = this.smokeAt[Math.random() * this.smokeAt.length | 0]; this.puff(q.x, q.y, q.z, .3, 1.6, 0, 1.1, .26, 2.6)}}
     const pos = this.smG.attributes.position.array, sa = this.smG.attributes.sa.array; this.sm.forEach((p, i) => {if (p.l <= 0) {sa[i * 2 + 1] = 0; return} p.l -= dt / p.ml; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy *= Math.exp(-.5 * dt); p.sz += dt * 1.3; pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; sa[i * 2] = p.sz; sa[i * 2 + 1] = Math.max(0, p.l) * p.op}); this.smG.attributes.position.needsUpdate = this.smG.attributes.sa.needsUpdate = true;
   }
 }

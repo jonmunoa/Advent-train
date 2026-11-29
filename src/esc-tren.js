@@ -8,6 +8,7 @@ import {VENTA} from './esc-marcas.js';
 export {VENTA};
 
 export const V = 6.2;   // unidades por segundo: despacio, para verlo pasar
+export const VTOP = V * 2.2, ACE = 3.2, FRE = 4.6;   // con el mando: velocidad máxima, y lo que tarda en arrancar y en frenar (u/s²)
 const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), BLANCO = new THREE.Color(1, 1, 1);
 let freeM = null;
 const freeMat = () => {if (freeM) return freeM; const cv = document.createElement('canvas'); cv.width = AD_W; cv.height = AD_H; drawAd(cv, {text: 'Tu marca aquí', sub: 'Toca el vagón para ponerla', bg: '#16213f', tag: 'Libre'}); return freeM = new THREE.MeshBasicMaterial({map: adTex(cv), toneMapped: false, color: new THREE.Color(.82, .82, .82)})};
@@ -19,7 +20,7 @@ export class Tren {
   /* trozos: deja el montaje en this.it para repartirlo entre fotogramas */
   constructor(par, T, o = {}) {this.it = this.haz(par, T, o); if (!o.trozos) while (!this.it.next().done);}
   *haz(par, T, {tipo = 'americana', body = 0x0e4a31, trim = 0xb3121f, cols = ['#8f1d24', '#16492f', '#1f3a6b', '#e6d8b8'], vagones = null, wagons = 0} = {}) {
-    this.T = T; this.s = 0; this.w = 0; this.g = new THREE.Group(); par.add(this.g); this.ads = []; this.wag = []; this.tipo = tipo; const D = this.def = TIPOS[tipo] || TIPOS.americana; this.clase = D.clase; this.nombre = D.nombre;
+    this.T = T; this.s = 0; this.w = 0; this.v = V; this.vObj = V; this.g = new THREE.Group(); par.add(this.g); this.ads = []; this.wag = []; this.tipo = tipo; const D = this.def = TIPOS[tipo] || TIPOS.americana; this.clase = D.clase; this.nombre = D.nombre;
     const cb = laca(body), cr = laca(trim), mat = {cue: cb, tri: cr, cre: laca(0xf0e6d2), lac: TM.lac, lisa: LISA};
     yield; this.cars = D.loco({cb, cr, ...mat}); if (LOWQ) for (const c of this.cars) {yield; ligeraG(c)} this.maq = this.cars.length; let L = vagones || D.v; if (wagons && !vagones) L = Array.from({length: wagons}, (_, k) => D.v[k % D.v.length]);
     // vagones: los iguales comparten mallas instanciadas
@@ -46,7 +47,8 @@ export class Tren {
     this.beam.visible = !this.inTunnel(0);
   }
   inTunnel(i) {const s = this.carS(i); return kindAt(this.T, s + 3) === KT || kindAt(this.T, s - 2) === KT}
-  step(dt) {this.s = (this.s + V * dt) % this.T.L; this.w += V * dt; this.pose()}
+  /* v va hacia vObj con inercia: arranca y frena como un tren de juguete, no de golpe. Sin mando, vObj = V y todo va como siempre */
+  step(dt) {const d = this.vObj - this.v; if (d) this.v += Math.abs(d) < .02 ? d : Math.sign(d) * Math.min(Math.abs(d), (d > 0 ? ACE : FRE) * dt); const ds = this.v * dt; this.s = (this.s + ds) % this.T.L; this.w += ds; this.pose()}
   /* dónde sale el humo (null si no echa) */
   chimney(v) {const c = this.cars[0].userData.chimney; return c ? this.cars[0].localToWorld(v.copy(c)) : null}
   /* marca en los dos costados del vagón i (0…): sin marca, el costado va limpio (o «Tu marca aquí» si se venden) */
