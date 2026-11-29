@@ -31,7 +31,7 @@ import {cargaBloque, materiales, U as UB} from './esc-bloque.js';
 import {juntar, separa} from './esc-geo.js';
 import {marcasEsc, pedirTexto, cleanText, cleanUrl, isoDay, sitioDe, ESC as NESC} from './esc-eco.js';
 import CFG from '../config.js';
-import {VENTA, V as VPASEO, VTOP} from './esc-tren.js';
+import {VENTA, V as VPASEO, VTOP, Tren} from './esc-tren.js';
 import {TIENDA, enlaceTienda, tagOk, AVISO} from './esc-tienda.js';
 import {CONTACTO, PRECIO_ROTULO, PRECIO_VAGON, MARCAS} from './esc-marcas.js';
 import {queToca, nubeChispas, fugaces} from './esc-toques.js';
@@ -235,7 +235,7 @@ function colocar(dt, t) {
 const MU = new Map(), FO = new Map(), RO = new Map(); let obra = null, version = 0, SINFOTO = false;
 /* prepara los programas de una escena sin parar el hilo (los compila la GPU mientras se monta lo demás) */
 const compila = (s, rt = post ? post.rt : null, en = null) => {const t = renderer.getRenderTarget(); let p = null; try {renderer.setRenderTarget(rt); p = renderer.compileAsync(s, camera, en).catch(() => {})} catch (e) {} renderer.setRenderTarget(t); return Promise.race([p, new Promise(r => setTimeout(r, 4000))])};
-const nueva = n => {const m = new Mundo(n, TEMAS[MAPS[n].id]); return {n, m, q: m.pasos()}};
+const nueva = n => {const m = new Mundo(n, TEMAS[MAPS[n].id], armadoDe(n)); return {n, m, q: m.pasos()}};
 /* empieza a montar la maqueta n, un paso por fotograma */
 function prepara(n) {if (n < 0 || n >= N || MU.has(n) || obra) return; obra = nueva(n)}
 /* lo que se ve al entrar: se monta después de la maqueta, también a trozos */
@@ -540,7 +540,7 @@ function mUsado() {E.idle = 0; despierta(); if (!mPista) return; mPista = false;
 function ponMando(p) {p = clamp(p, 0, 1); if (p < .035) p = 0; else if (Math.abs(p - PASEO) < .03) p = PASEO; if (p !== MD.p) {if ((p === PASEO || p === 0) && navigator.vibrate) try {navigator.vibrate(7)} catch (e) {} MD.p = p; pintaMando()} mUsado()}
 /* cada fotograma: la palanca manda en el tren de la maqueta en que estás; los demás van a su paso */
 function mando() {
-  const din = E.st === 'dentro', k = din ? E.k : -1;
+  if (RE) pasoRe(); const din = E.st === 'dentro', k = din ? E.k : -1;
   if (k !== MD.k) {MD.k = k; if (MD.p !== PASEO) {MD.p = PASEO; pintaMando()} if (!MD.luz) {MD.luz = true; pintaLuz()} if (din && mPista) {$('mHint').hidden = false; clearTimeout(mhT); mhT = setTimeout(() => {$('mHint').hidden = true}, 9000)}}
   for (const [n, m] of MU) {const t = m.tren; if (din && n === E.k) {t.vObj = velDe(MD.p); t.luces(MD.luz)} else {if (t.vObj !== VPASEO || t.v !== VPASEO) t.vObj = t.v = VPASEO; t.luces(true); if (m.apagadas) m.enciendeTodo()}}
 }
@@ -552,7 +552,48 @@ function pintaLuz() {const b = $('mLuz'); b.setAttribute('aria-pressed', MD.luz)
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) mK.addEventListener(ev, e => {if (ded === e.pointerId) {ded = null; mK.classList.remove('arr')}});
   mK.addEventListener('wheel', e => {e.preventDefault(); ponMando(MD.p - Math.sign(e.deltaY) * .05)}, {passive: false});
   $('mSil').onclick = () => {au(); snd.silbaTren(); ultimo = 'maquina'; mUsado()};
-  $('mLuz').onclick = () => {au(); MD.luz = !MD.luz; pintaLuz(); snd.clac(); mUsado()}; pintaLuz()}
+  $('mLuz').onclick = () => {au(); MD.luz = !MD.luz; pintaLuz(); snd.clac(); mUsado()}; pintaLuz();
+  $('mMas').onclick = () => armaTren(1, false); $('mMenos').onclick = () => armaTren(-1, false); $('mCol').onclick = () => armaTren(0, true)}
+/* Armar tu tren («armar tu tren, para adelante», Jon, 29-11-2026): más o menos vagones y otros colores para la máquina y los vagones. Se guarda en este navegador (advx-esc-tren) y cada
+   maqueta nace ya con tu tren (Mundo recibe `armado`). Al cambiarlo dentro, se monta un tren nuevo (repartido entre fotogramas) mientras el viejo sigue dando vueltas, y se cambia en cuanto está */
+const PALETA = [
+  {n: 'Los colores de siempre'},
+  {n: 'Rojo y negro', body: 0x9c1420, trim: 0x20242c, cols: ['#a3161f', '#e6d8b8', '#7a1220', '#23405f']},
+  {n: 'Verde y oro', body: 0x0e4a31, trim: 0xd9a63a, cols: ['#16492f', '#b3162a', '#e6d8b8', '#1f3a6b']},
+  {n: 'Azul y oro', body: 0x1d3f8a, trim: 0xd9a63a, cols: ['#1f3a6b', '#b3162a', '#f0e4cc', '#1c6b45']},
+  {n: 'Negro y rojo', body: 0x17181d, trim: 0xc8242e, cols: ['#2b2f3a', '#c8242e', '#e6d8b8', '#1c6b45']},
+  {n: 'Crema y verde', body: 0xe6d8b8, trim: 0x1b5a40, cols: ['#1b5a40', '#e6d8b8', '#8f1d24', '#23405f']},
+  {n: 'Morado y oro', body: 0x5a2a6e, trim: 0xe0ad45, cols: ['#5a2a6e', '#e0ad45', '#e6d8b8', '#16492f']},
+];
+/* escaparate → {w: vagones (1–8; sin él, los de siempre), c: colores (índice de PALETA; sin él, los de siempre)} */
+const ARM = (() => {try {const o = JSON.parse(store.get('advx-esc-tren') || '{}'), r = {}; for (const k in o) {const n = +k, a = o[k]; if (n >= 0 && n < N && a && typeof a === 'object') {const w = Number.isInteger(a.w) && a.w >= 1 && a.w <= 8 ? a.w : 0, c = Number.isInteger(a.c) && a.c > 0 && a.c < PALETA.length ? a.c : 0; if (w || c) r[n] = {...(w ? {w} : null), ...(c ? {c} : null)}}} return r} catch (e) {return {}}})();
+function armadoDe(n) {const a = ARM[n]; if (!a) return null; const {n: _, ...p} = PALETA[a.c || 0]; return {...p, ...(a.w ? {wagons: a.w} : null)}}
+const vagonesBase = n => TIPOS[TREN_DE[n] || 'americana'].v.length;
+/* cuántos vagones caben: que el tren no ocupe más de la mitad de la vía */
+function maxVagones(m) {const t = m.tren, k = t.cars.length - t.maq, cola = k - t.wag.length, per = (t.off[t.maq - 1] - t.off[t.cars.length - 1]) / Math.max(1, k), fijo = t.len - per * k; return clamp(Math.floor((m.T.L * .5 - fijo) / per) - cola, 2, 8)}
+let RE = null, mdT = 0;
+/* lo que dice el mando junto a los botones (cuántos vagones, qué colores) */
+function mDice(t) {const e = $('mDice'); e.textContent = t; e.hidden = false; clearTimeout(mdT); mdT = setTimeout(() => {e.hidden = true}, 2400)}
+function armaTren(dw, col) {
+  const n = E.k, m = MU.get(n); if (E.st !== 'dentro' || !m) return; mUsado(); if (RE) quitaRe();   // si pulsas otra vez con uno a medio montar, se tira y se monta el nuevo con todo lo que has pedido
+  const a = {...(ARM[n] || {})}, w0 = a.w || vagonesBase(n);
+  if (dw) {const w = clamp(w0 + dw, 1, maxVagones(m)); if (w === w0) {mDice(dw > 0 ? 'No caben más vagones en esta vía' : 'Un tren sin vagones no es un tren'); return} if (w === vagonesBase(n)) delete a.w; else a.w = w}
+  if (col) {a.c = ((a.c || 0) + 1) % PALETA.length; if (!a.c) delete a.c}
+  if (Object.keys(a).length) ARM[n] = a; else delete ARM[n]; store.set('advx-esc-tren', JSON.stringify(ARM));
+  if (vista.cam.focus) vista.setFocus(null);
+  const cfg = {...m.cfg0, ...armadoDe(n)}, t = new Tren(m.g, m.T, {...cfg, trozos: true}); t.it.next(); t.g.visible = false; RE = {n, m, t, cfg};
+  const w = a.w || vagonesBase(n); mDice(col ? PALETA[a.c || 0].n : `Tu tren: ${w} ${w === 1 ? 'vagón' : 'vagones'}`);
+}
+function quitaRe() {RE.m.g.remove(RE.t.g); RE.t.g.traverse(x => {if (x.isInstancedMesh) x.dispose()}); RE = null}
+function pasoRe() {
+  const {n, m, t, cfg} = RE; if (E.st !== 'dentro' || E.k !== n || MU.get(n) !== m) {quitaRe(); return}
+  const t0 = performance.now(); for (;;) {if (t.it.next().done) break; if (!FAST && performance.now() - t0 > 3.5) return}
+  // listo: el tren nuevo ocupa el sitio del viejo, a su velocidad
+  const o = m.tren; t.g.userData.esTren = true; t.s = o.s; t.w = o.w; t.v = o.v; t.vObj = o.vObj; t.pose();
+  if (LOWQ) {for (const _ of compacta(t.g, null)); ligero(t.g)} separa(t.g, 'dentro'); reflejos(t.g, .5);
+  const A = SITIOS[n + 1] || {}; if (!DIAS[n].sinMarca || !VENTA) for (let v = 1; v <= 4; v++) t.setAd(v - 1, A[v] || null);
+  enCola(t.g); t.g.visible = true; m.g.remove(o.g); o.g.traverse(x => {if (x.isInstancedMesh) x.dispose()}); m.tren = t; m.cfg = cfg; RE = null;
+}
 const NAVK = {ArrowLeft: [-34, 0], ArrowRight: [34, 0], ArrowUp: [0, -34], ArrowDown: [0, 34], a: [-34, 0], d: [34, 0], w: [0, -34], s: [0, 34]};
 addEventListener('keydown', e => {
   if (E.st === 'escena') {if (e.key === 'Escape') $('bSaltar').click(); return}
@@ -631,7 +672,7 @@ requestAnimationFrame(loop);
 const aPantalla = v => {v.project(camera); return {x: (v.x * .5 + .5) * innerWidth, y: (.5 - v.y * .5) * innerHeight, z: v.z}};
 /* para scripts/miniaturas.py: la foto del escaparate n como imagen */
 function fotoPx(n, w = 320, h = 190) {const m = mundo(n); if (!FO.has(n)) fotografia(n); const t = FO.get(n), sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({map: t, toneMapped: false})), rt = new THREE.WebGLRenderTarget(w, h, {type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace}); rt.texture.colorSpace = THREE.SRGBColorSpace; sc.add(q); renderer.setRenderTarget(rt); renderer.render(sc, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1)); const b = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, h, b); renderer.setRenderTarget(null); rt.dispose(); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(b.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; g.putImageData(im, 0, 0); return c.toDataURL('image/png')}
-window.__esc = {dib: () => draw(), fotoPx, nueva, fg: () => ({n: nino, m: madre}), girar(a, e) {E.azT = E.az = a; E.elT = E.el = e; lookT = performance.now()}, pasosDe: n => {MU.delete(n); const o = nueva(n), r = o.q.map(f => {let t = performance.now(), mx = 0, tot = 0; const q = () => {const d = performance.now() - t; mx = Math.max(mx, d); tot += d; t = performance.now()}, it = f(); q(); if (it && it.next) for (;;) {const e = it.next().done; q(); if (e) break} return Math.round(tot) + '/' + Math.round(mx)}); const t = performance.now(); termina(o); r.push('fin ' + Math.round(performance.now() - t)); return r}, son: motor, fondo, get fon() {return FON}, eng: {renderer, post, foco, camera, esc: v => ponEsc(v), get verCalle() {return verCalle}, get verPortal() {return verPortal}}, get listo() {return listo}, get st() {return E.st}, get n() {return E.n}, get E() {return {...E}}, empezar, ir, entrar, salir, vista, mundo, MU, locs, escena, verEscena, ponDia, abreCal, irDia, get cal() {return CAL}, get ESCN() {return ESCN}, tapado, sitios: () => SITIOS, zoom, queHay, hold: v => {HOLD = v}, scene: {calle, dentro}, get fly() {return FAST}, mando: p => {if (p !== undefined) ponMando(p); const m = MU.get(E.k), t = m && m.tren; return {p: MD.p, txt: palabraMando(MD.p), vObj: t && t.vObj, v: t && t.v, s: t && t.s, luz: t && t.luz}},
+window.__esc = {dib: () => draw(), fotoPx, nueva, fg: () => ({n: nino, m: madre}), girar(a, e) {E.azT = E.az = a; E.elT = E.el = e; lookT = performance.now()}, pasosDe: n => {MU.delete(n); const o = nueva(n), r = o.q.map(f => {let t = performance.now(), mx = 0, tot = 0; const q = () => {const d = performance.now() - t; mx = Math.max(mx, d); tot += d; t = performance.now()}, it = f(); q(); if (it && it.next) for (;;) {const e = it.next().done; q(); if (e) break} return Math.round(tot) + '/' + Math.round(mx)}); const t = performance.now(); termina(o); r.push('fin ' + Math.round(performance.now() - t)); return r}, son: motor, fondo, get fon() {return FON}, eng: {renderer, post, foco, camera, esc: v => ponEsc(v), get verCalle() {return verCalle}, get verPortal() {return verPortal}}, get listo() {return listo}, get st() {return E.st}, get n() {return E.n}, get E() {return {...E}}, empezar, ir, entrar, salir, vista, mundo, MU, locs, escena, verEscena, ponDia, abreCal, irDia, get cal() {return CAL}, get ESCN() {return ESCN}, tapado, sitios: () => SITIOS, zoom, queHay, hold: v => {HOLD = v}, scene: {calle, dentro}, get fly() {return FAST}, mando: p => {if (p !== undefined) ponMando(p); const m = MU.get(E.k), t = m && m.tren; return {p: MD.p, txt: palabraMando(MD.p), vObj: t && t.vObj, v: t && t.v, s: t && t.s, luz: t && t.luz}}, arma: {armaTren, ARM, get RE() {return !!RE}, maxVagones: () => maxVagones(MU.get(E.k))},
   step(sec, d = 1 / 30, suave = false) {const f = FAST; SUAVE = suave; for (let i = 0; i < sec / d; i++) {FAST = true; paso(d); if (obra) obraPaso(1e4)} FAST = f; SUAVE = false},
   restablece, movido: () => MOV, pruebas: PRUEBAS, enlace: () => url(), mirar(u) {E.manual = true; E.u = E.uT = u}, cam: () => ({p: cam.p.toArray().map(v => +v.toFixed(1)), l: cam.l.toArray().map(v => +v.toFixed(1))}), setCam: (p, l) => {cam.p.set(...p); cam.l.set(...l); camera.position.copy(cam.p); camera.lookAt(cam.l); camera.updateMatrixWorld(); colocar(0, tG); draw()}, pos: () => ({m: madre.g.position.toArray(), n: nino.g.position.toArray(), ym: madre.yaw, yn: nino.yaw, hn: nino.look.y}),
   fig: q => q === 'nino' ? nino : madre, toque: (x, y) => E.st === 'dentro' ? tocaMaqueta(x, y) : tocaCalle(x, y), ultimoToque: () => ultimo, chispasVivas: () => chispas.vivas + chispasD.vivas, fugaces: () => FUG.n, saludando: () => [...SAL.keys()].map(f => f === nino ? 'nino' : 'madre'),
