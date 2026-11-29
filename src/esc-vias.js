@@ -95,22 +95,23 @@ export const MAPS = [
   nuevo('confiteria', 'El país de los dulces', 'seno', {pond: [30, 12, 19, 8.5], hills: [loma(-52, -24, 24, 18, 9, 1.4)]}),
   nuevo('relojeria', 'El reloj de los reyes magos', 'oval', {hills: [loma(60, -30, 34, 24, 23)], plaza: [-6, -2, 20, 1.2]}),
   ESQUI,
-  nuevo('libreria', 'El libro abierto', 'oval', {plaza: [0, 2, 34, 1.4], hills: [loma(-64, -30, 30, 22, 21)]}),
+  nuevo('libreria', 'El libro abierto', 'oval', {plaza: [0, 2, 34, 1.4], hills: [loma(-64, -30, 30, 22, 21)], aguja: {nom: 'el atajo', de: [22, 36.2], a: [16, -34.2], pts: [[42, 31], [53, 19], [57, 2], [54, -14], [45, -25], [32, -31.5]]}}),
   nuevo('merceria', 'El valle de lana', 'seno', {hills: [loma(54, -30, 34, 24, 24), loma(-56, -10, 22, 16, 5, 1.4)]}),
   nuevo('tiovivo', 'La feria', 'alto', {sem: 1, plaza: [-4, 2, 30, 1.2], river: [[46, -46], [42, -20], [52, 6], [60, 22]]}),
   POLO,
-  nuevo('correos', 'La estafeta de las cartas', 'seno', {hills: [loma(-58, -30, 32, 23, 23)], plaza: [10, 0, 18, 1.2]}),
+  nuevo('correos', 'La estafeta de las cartas', 'seno', {hills: [loma(-58, -30, 32, 23, 23)], plaza: [10, 0, 18, 1.2],
+    aguja: {nom: 'el atajo', de: [24, 36], a: [22, -34], pts: [[44, 30], [54, 18], [58, 2], [55, -14], [47, -26], [36, -32]]}}),
   nuevo('ciudad', 'La ciudad de noche', 'alto', {river: [[-12, -46], [-8, -20], [2, 4], [-6, 26], [-22, 46]], hondo: 8, rake: 1.6, amp: 0.2}),
   nuevo('panaderia', 'El molino de pan', 'oval', {hills: [loma(54, -27, 34, 24, 24)], river: [[-30, -46], [-34, -18], [-26, 6], [-34, 26], [-40, 46]], hondo: 5}),
   nuevo('fotos', 'El estudio de fotografía', 'seno', {plaza: [0, 0, 26, 1.4], hills: [loma(62, -28, 26, 20, 18)]}),
   espejo(ESQUI, 'nevada', 'La gran nevada'),
   nuevo('jugueteria', 'El cuarto de los juguetes', 'ocho', {plaza: [-28, 24, 11], hills: [loma(52, -31, 36, 25, 27, 1.15)], rake: 6, amp: 0.5, pond: [33, 21, 16, 7]}),
-  nuevo('zapateria', 'La ciudad zapato', 'oval', {hills: [loma(-58, -28, 34, 24, 24)], plaza: [22, 2, 22, 1.2]}),
+  nuevo('zapateria', 'La ciudad zapato', 'oval', {hills: [loma(-58, -28, 34, 24, 24)], plaza: [22, 2, 22, 1.2], aguja: {nom: 'el atajo', de: [22, 36.2], a: [16, -34.2], pts: [[42, 31], [53, 19], [57, 2], [54, -14], [45, -25], [32, -31.5]]}}),
   nuevo('luces', 'La fábrica de luz', 'seno', {hills: [loma(58, -30, 32, 24, 23)], plaza: [-8, 0, 24, 1.2]}),
   espejo(POLO, 'estrellas', 'El túnel de las estrellas'),
   {...PUEBLO, id: 'modelismo', nombre: 'El pueblo del modelista', h0(x, z) {return PUEBLO.h0.call(PUEBLO, x, z)}},
   nuevo('orquesta', 'La orquesta mecánica', 'oval', {plaza: [0, -2, 34, 1.6], hills: [loma(66, -30, 26, 20, 18)]}),
-  nuevo('sastre', 'La sastrería', 'seno', {plaza: [0, 0, 30, 1.2], hills: [loma(-62, -30, 28, 21, 20)]}),
+  nuevo('sastre', 'La sastrería', 'seno', {plaza: [0, 0, 30, 1.2], hills: [loma(-62, -30, 28, 21, 20)], aguja: {nom: 'el atajo', de: [24, 36], a: [22, -34], pts: [[44, 30], [54, 18], [58, 2], [55, -14], [47, -26], [36, -32]]}}),
   nuevo('sombreros', 'El bosque de sombreros', 'oval', {hills: [loma(58, -29, 32, 23, 22), loma(-60, -26, 24, 18, 8, 1.4)]}),
   espejo(PUEBLO, 'terminal', 'La estación de verdad'),
   nuevo('pinturas', 'El cuadro sin acabar', 'seno', {hills: [loma(56, -30, 33, 24, 24)], pond: [-26, 8, 18, 8]}),
@@ -142,28 +143,75 @@ export function runsOf({k, N}) {
   for (let c = 0; c < N;) {const i = (s + c) % N, kk = k[i]; let n = 0; while (n < N - c && k[(i + n) % N] === kk) n++; out.push({k: kk, i, n}); c += n} return out;
 }
 
+/* ================= agujas: un ramal que sale de la vía principal y vuelve a ella más adelante =================
+   El tren cambia de vuelta entera (T) solo mientras la máquina va por el tramo común del principio de la vuelta (antes de la aguja), donde las dos
+   vueltas tienen las mismas s; los coches que aún van por el final de la vuelta anterior pisan el tramo común del final, que también coincide.
+   Por eso la aguja tiene que quedar a unos metros del principio de la vuelta y la llegada, a más de un tren largo (8 vagones) del final */
+export const AG_LOCK = 8;   // la aguja no se mueve desde estos metros antes de que llegue la máquina
+const heads = T => {const {N} = T; for (let i = 0; i < N; i++) {const q = (i + 1) % N, b = (i - 1 + N) % N, dx = T.x[q] - T.x[b], dz = T.z[q] - T.z[b]; T.a[i] = Math.atan2(dz, dx); T.p[i] = Math.atan2(T.y[q] - T.y[b], Math.hypot(dx, dz))}};
+/* el ramal: de y a son puntos [x, z] de la vía principal (se toma la muestra más cercana) y pts, los del camino [x, z]. Sale y entra tangente,
+   pegado a la vía principal los primeros y los últimos metros, y la altura va repartida de la salida a la llegada */
+function ramal(T, f) {
+  const cerca = ([px, pz]) => {let m = 1e9, bi = 0; for (let i = 0; i < T.N; i++) {const d = Math.hypot(T.x[i] - px, T.z[i] - pz); if (d < m) {m = d; bi = i}} return bi};
+  const i0 = cerca(f.de), i1 = cerca(f.a), P = i => {i = (i + T.N) % T.N; return new Vector3(T.x[i], T.y[i], T.z[i])}, m = s => Math.round(s / T.ds);
+  const ps = [P(i0), ...f.pts.map(p => new Vector3(p[0], 0, p[1])), P(i1)], ac = [0]; for (let i = 1; i < ps.length; i++) ac.push(ac[i - 1] + Math.hypot(ps[i].x - ps[i - 1].x, ps[i].z - ps[i - 1].z));
+  ps.forEach((p, i) => {if (i && i < ps.length - 1) p.y = lerp(T.y[i0], T.y[i1], ac[i] / ac[ac.length - 1])});
+  // curva por los puntos, remuestreada cada 3 m y suavizada (energía de flexión) con los extremos clavados en la vía principal
+  const c0 = new CatmullRomCurve3([P(i0 - m(9)), ...ps, P(i1 + m(9))], false, 'centripetal'), n0 = ps.length + 1, M0 = 600, W = [], al = [0];
+  for (let q = 0; q <= M0; q++) {W.push(c0.getPoint((1 + (n0 - 2) * q / M0) / n0)); if (q) al.push(al[q - 1] + W[q].distanceTo(W[q - 1]))}
+  const nC = Math.round(al[M0] / 3), C = [P(i0 - m(9)), P(i0 - m(6)), P(i0 - m(3)), P(i0), P(i0 + m(3))];
+  for (let i = 2, q = 0; i <= nC - 2; i++) {const s = i / nC * al[M0]; while (al[q + 1] < s) q++; C.push(W[q].clone().lerp(W[q + 1], (s - al[q]) / (al[q + 1] - al[q])))}
+  C.push(P(i1 - m(3)), P(i1), P(i1 + m(3)), P(i1 + m(6)), P(i1 + m(9)));
+  for (let it = 0; it < 1600; it++) {const D = C.map(v => v.clone()); for (let i = 5; i < C.length - 5; i++) for (const k of ['x', 'y', 'z']) C[i][k] = D[i][k] - 0.06 * (D[i - 2][k] - 4 * D[i - 1][k] + 6 * D[i][k] - 4 * D[i + 1][k] + D[i + 2][k])}
+  const ctrl = C.slice(2, -2), c = new CatmullRomCurve3(ctrl, false, 'centripetal'), n = ctrl.length - 1, Q = [], t0 = 1 / n, t1 = (n - 1) / n, K = 1600, acc = [0];
+  for (let q = 0; q <= K; q++) {Q.push(c.getPoint(t0 + (t1 - t0) * q / K)); if (q) acc.push(acc[q - 1] + Q[q].distanceTo(Q[q - 1]))}
+  const N = Math.round(acc[K] / T.ds), x = new Float32Array(N), y = new Float32Array(N), z = new Float32Array(N);
+  for (let i = 0, q = 0; i < N; i++) {const s = i / N * acc[K]; while (acc[q + 1] < s) q++; const t = (s - acc[q]) / (acc[q + 1] - acc[q]); x[i] = lerp(Q[q].x, Q[q + 1].x, t); y[i] = lerp(Q[q].y, Q[q + 1].y, t); z[i] = lerp(Q[q].z, Q[q + 1].z, t)}
+  return {i0, i1, N, x, y, z};
+}
+/* la vuelta por el ramal: la vía principal hasta la aguja, el ramal y la vía principal desde la llegada. El ramal va siempre a ras */
+function porRamal(T, A) {
+  const N = A.i0 + A.N + (T.N - A.i1), f = () => new Float32Array(N), R = {x: f(), y: f(), z: f(), a: f(), p: f(), k: new Uint8Array(N), cap: f(), N, L: N * T.ds, ds: T.ds};
+  const pon = (j, B, i, k, cap) => {R.x[j] = B.x[i]; R.y[j] = B.y[i]; R.z[j] = B.z[i]; R.k[j] = k; R.cap[j] = cap};
+  let j = 0; for (let i = 0; i < A.i0; i++) pon(j++, T, i, T.k[i], T.cap[i]); for (let i = 0; i < A.N; i++) pon(j++, A, i, KG, 0); for (let i = A.i1; i < T.N; i++) pon(j++, T, i, T.k[i], T.cap[i]);
+  heads(R); R.runs = runsOf(R).filter(r => r.k !== KG); return R;
+}
+
 const GC = 8, RM = CORR + FALL + 8;
 function grid(T) {const g = new Map(); for (let i = 0; i < T.N; i += 2) {const k = Math.floor(T.x[i] / GC) * 8192 + Math.floor(T.z[i] / GC); let l = g.get(k); if (!l) g.set(k, l = []); l.push(i)} return g}
+/* todas las muestras sin repetir: la vía principal (0…N-1) y detrás el ramal, si lo hay */
+function union(T, A) {
+  if (!A) return T; const N = T.N + A.N, f = () => new Float32Array(N), U = {x: f(), y: f(), z: f(), k: new Uint8Array(N), cap: f(), N, ds: T.ds};
+  for (const c of ['x', 'y', 'z', 'k', 'cap']) {U[c].set(T[c]); if (c !== 'k' && c !== 'cap') U[c].set(A[c], T.N)} return U;
+}
 const cache = {};
 export function mapaOf(q) {
   if (cache[q]) return cache[q];
-  const m = MAPS[q], T = buildVia(m), g = grid(T), pads = [];
-  const each = (x, z, R, fn) => {const cx = Math.floor(x / GC), cz = Math.floor(z / GC), n = Math.ceil(R / GC); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {const l = g.get((cx + a) * 8192 + cz + b); if (l) for (const i of l) fn(i, (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2)}};
-  /* distancia a la vía más cercana (de cualquier tipo) */
+  const m = MAPS[q], T = buildVia(m), A = m.aguja ? ramal(T, m.aguja) : null, U = union(T, A), g = grid(U), pads = [];
+  const each = (x, z, R, fn) => {const cx = Math.floor(x / GC), cz = Math.floor(z / GC), n = Math.ceil(R / GC); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {const l = g.get((cx + a) * 8192 + cz + b); if (l) for (const i of l) fn(i, (U.x[i] - x) ** 2 + (U.z[i] - z) ** 2)}};
+  /* distancia a la vía más cercana (de cualquier tipo; i es la muestra en U, la vía principal y el ramal) */
   const near = (x, z, R = 16) => {let d = R * R, i = -1; each(x, z, R, (j, d2) => {if (d2 < d) {d = d2; i = j}}); return {d: i < 0 ? R : Math.sqrt(d), i}};
-  /* ¿pasa otro tramo (a más de far metros por la vía) a menos de r? Para no poner pilas encima de la vía de abajo */
-  const other = (i, x, z, r, far = 26) => {let hit = false; each(x, z, r, (j, d2) => {if (d2 < r * r) {let d = Math.abs(i - j); d = Math.min(d, T.N - d) * T.ds; if (d > far) hit = true}}); return hit};
+  /* ¿pasa otro tramo (a más de far metros por la vía) a menos de r? Para no poner pilas encima de la vía de abajo. El ramal cuenta siempre como otro */
+  const other = (i, x, z, r, far = 26) => {let hit = false; each(x, z, r, (j, d2) => {if (d2 < r * r) {if (j >= T.N) {hit = true; return} let d = Math.abs(i - j); d = Math.min(d, T.N - d) * T.ds; if (d > far) hit = true}}); return hit};
   const wet = (x, z) => m.pond ? sstep(1.12, 1.5, ell(x, z, m.pond)) : 1;
   /* suelo con la vía: cada muestra a ras tira de él hacia su altura (w^6: ladera suave donde se solapan tramos a distinta altura); en los túneles no toca el monte */
   const h = (x, z) => {
     const h0 = m.h0(x, z); let dg = RM * RM, dt = RM * RM, W = 0, sw = 0, sy = 0, tope = 1e9;
-    each(x, z, RM, (i, d2) => {if (T.k[i] === KT) {if (d2 < dt) dt = d2; return} if (T.k[i] === KB) {if (d2 < 20) tope = Math.min(tope, T.cap[i] + Math.max(0, Math.sqrt(d2) - CORR) * 1.4); return} if (d2 > RM * RM) return; if (d2 < dg) dg = d2;
-      const up = T.y[i] - h0, w = (1 - sstep(CORR, CORR + FALL + Math.min(6, Math.max(0, up) * 1.6), Math.sqrt(d2))) * (up > 0 ? wet(x, z) : 1); if (w <= 0) return; const q6 = w ** 6; sw += q6; sy += q6 * (T.y[i] - 0.06); if (w > W) W = w});
+    each(x, z, RM, (i, d2) => {if (U.k[i] === KT) {if (d2 < dt) dt = d2; return} if (U.k[i] === KB) {if (d2 < 20) tope = Math.min(tope, U.cap[i] + Math.max(0, Math.sqrt(d2) - CORR) * 1.4); return} if (d2 > RM * RM) return; if (d2 < dg) dg = d2;
+      const up = U.y[i] - h0, w = (1 - sstep(CORR, CORR + FALL + Math.min(6, Math.max(0, up) * 1.6), Math.sqrt(d2))) * (up > 0 ? wet(x, z) : 1); if (w <= 0) return; const q6 = w ** 6; sw += q6; sy += q6 * (U.y[i] - 0.06); if (w > W) W = w});
     let y = sw > 0 && dg <= dt ? lerp(h0, sy / sw, W) : h0;
     for (const p of pads) {const d = Math.hypot(x - p.x, z - p.z); if (d < p.r + 3.5) y = lerp(y, p.y, 1 - sstep(p.r, p.r + 3.5, d))}
     return Math.min(y, tope);
   };
-  return cache[q] = {...m, q, T, near, other, h, pads};
+  /* la aguja: R[0] la vuelta por la vía principal y R[1] por el ramal; s, dónde sale (igual en las dos); m, dónde vuelve en cada una;
+     hacia y hm, a qué lado se va el ramal y de qué lado vuelve, visto desde el tren (1 izquierda, -1 derecha). En el ramal, sep es lo que se aparta de la vía principal
+     en cada muestra y t0, t1 dónde acaban la pala de la salida y la de la llegada (a partir de ahí los carriles ya no se tocan) */
+  let ag = null; if (A) {const R1 = porRamal(T, A), s = A.i0 * T.ds, p = atM(T, s + 14), b = atM(R1, s + 14), c = atM(T, s);
+    A.sep = new Float32Array(A.N); for (let i = 0; i < A.N; i++) {let d = 1e9; for (let j = 0; j < T.N; j++) d = Math.min(d, (T.x[j] - A.x[i]) ** 2 + (T.z[j] - A.z[i]) ** 2); A.sep[i] = Math.sqrt(d)}
+    A.t0 = A.sep.findIndex(v => v > .3); A.t1 = A.N - 1 - [...A.sep].reverse().findIndex(v => v > .3);
+    const lado = (p, b, c) => (b.x - p.x) * Math.sin(c.a) - (b.z - p.z) * Math.cos(c.a) > 0 ? 1 : -1, m0 = A.i1 * T.ds, m1 = (A.i0 + A.N) * T.ds;
+    ag = {R: [T, R1], s, m: [m0, m1], ramal: A, nom: m.aguja.nom || 'el ramal', hacia: lado(p, b, c), hm: lado(atM(T, m0 - 14), atM(R1, m1 - 14), atM(T, m0)), largo: [(A.i1 - A.i0) * T.ds, A.N * T.ds]}}
+  return cache[q] = {...m, q, T, U, near, other, h, pads, ag};
 }
 export const pondE = (m, x, z) => m.pond ? ell(x, z, m.pond) : 9;
 export const pisteD = (m, x, z) => m.piste ? segD(x, z, m.piste) : 99;

@@ -1,7 +1,7 @@
 // Pruebas de los escaparates: circuitos (src/esc-vias.js) y marcas (src/esc-eco.js), sin navegador.
 //   node tests/esc.test.mjs
 import {strict as assert} from 'node:assert';
-import {MAPS, mapaOf, atM, BW, BD, KG, KT, KB, pondE, pisteD} from '../src/esc-vias.js';
+import {MAPS, mapaOf, atM, BW, BD, KG, KT, KB, pondE, pisteD, AG_LOCK} from '../src/esc-vias.js';
 import {marcasEsc, pedirTexto, sitioDe, FACH, ESC, VAGONES} from '../src/esc-eco.js';
 import {TIENDA, enlaceTienda, MARCADOR, AVISO} from '../src/esc-tienda.js';
 import {Ritmo} from '../src/esc-ritmo.js';
@@ -27,7 +27,27 @@ ok('donde la vía se cruza a sí misma pasa con hueco de sobra', () => {
 ok('el suelo llega a los raíles a ras, deja hueco bajo los puentes y cubre los túneles', () => {
   for (const M of ALL) {const {T} = M; for (let i = 0; i < T.N; i += 5) {const h = M.h(T.x[i], T.z[i]), near = [-10, -5, 5, 10].some(q => T.k[(i + q + T.N) % T.N] !== T.k[i]); if (near) continue; if (T.k[i] === KG) assert.ok(Math.abs(h - T.y[i]) < .9, `${M.id}: suelo ${h.toFixed(1)}, vía ${T.y[i].toFixed(1)}`); if (T.k[i] === KT) assert.ok(h > T.y[i] + 5.2, `${M.id}: túnel sin techo en ${T.x[i].toFixed(0)}, ${T.z[i].toFixed(0)} (${(h - T.y[i]).toFixed(1)})`); if (T.k[i] === KB) assert.ok(h < T.y[i] - .8)}}
 });
-ok('el estanque y la pista de esquí no los pisa la vía a ras', () => {for (const M of ALL) for (let i = 0; i < M.T.N; i += 3) if (M.T.k[i] === KG) {assert.ok(pondE(M, M.T.x[i], M.T.z[i]) > 1.02, M.id); assert.ok(pisteD(M, M.T.x[i], M.T.z[i]) > 5, M.id)}});
+ok('las agujas: el ramal sale y vuelve tangente, a ras, con curvas y cuestas de juguete, lejos de la vía principal', () => {
+  const AG = ALL.filter(M => M.ag); assert.ok(AG.length >= 3, 'maquetas con aguja: ' + AG.length);
+  for (const M of AG) {const {ag, T} = M, R = ag.R[1], A = ag.ramal;
+    for (let i = 0; i < R.N; i++) {const j = (i + 1) % R.N, w = 8, da = Math.abs(((R.a[(i + w) % R.N] - R.a[(i - w + R.N) % R.N] + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      assert.ok(Math.hypot(R.x[j] - R.x[i], R.y[j] - R.y[i], R.z[j] - R.z[i]) < R.ds * 1.3, `${M.id}: salto en ${R.x[i].toFixed(0)}, ${R.z[i].toFixed(0)}`);
+      assert.ok(2 * w * R.ds / Math.max(da, 1e-6) > 12, `${M.id}: curva cerrada en ${R.x[i].toFixed(0)}, ${R.z[i].toFixed(0)}`); assert.ok(Math.abs(Math.tan(R.p[i])) < .11, M.id); assert.ok(Math.abs(R.x[i]) < BW - 3.5 && Math.abs(R.z[i]) < BD - 3.5, M.id)}
+    for (let i = 0; i < A.N; i++) assert.equal(R.k[A.i0 + i], KG, `${M.id}: el ramal va a ras`);
+    for (let i = 0; i < A.N; i += 3) {assert.ok(Math.abs(M.h(A.x[i], A.z[i]) - A.y[i]) < .9, `${M.id}: suelo bajo el ramal en ${A.x[i].toFixed(0)}, ${A.z[i].toFixed(0)}`); if (i > 40 / R.ds && i < A.N - 40 / R.ds) assert.ok(A.sep[i] > 8, `${M.id}: el ramal pasa pegado a la vía principal`)}
+    // la pala: los carriles se separan poco a poco, ni de golpe ni pegados mucho rato
+    for (const n of [A.t0, A.N - 1 - A.t1]) assert.ok(n * R.ds > 3 && n * R.ds < 12, `${M.id}: pala de ${(n * R.ds).toFixed(1)} m`);
+  }
+});
+ok('las agujas: las dos vueltas coinciden antes de la aguja y desde la llegada, y cabe un tren de 8 vagones', () => {
+  for (const M of ALL.filter(M => M.ag)) {const {ag, T} = M, R = ag.R[1];
+    for (let s = 0; s < ag.s; s += .7) {const a = atM(T, s), b = atM(R, s); assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-3, `${M.id}: s=${s}`)}
+    for (let d = 0; d < T.L - ag.m[0]; d += .7) {const a = atM(T, ag.m[0] + d), b = atM(R, ag.m[1] + d); assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-3, `${M.id}: d=${d}`)}
+    // el tren solo cambia de vuelta antes de la aguja: tiene que haber sitio, y los coches de atrás tienen que ir aún por el tramo común del final
+    assert.ok(ag.s > AG_LOCK + 20, M.id); assert.ok(T.L - ag.m[0] > 105 && Math.abs((T.L - ag.m[0]) - (R.L - ag.m[1])) < 1e-3, M.id); assert.ok(ag.largo[1] < ag.largo[0], `${M.id}: el atajo es más corto`);
+  }
+});
+ok('el estanque y la pista de esquí no los pisa la vía a ras',() => {for (const M of ALL) for (let i = 0; i < M.T.N; i += 3) if (M.T.k[i] === KG) {assert.ok(pondE(M, M.T.x[i], M.T.z[i]) > 1.02, M.id); assert.ok(pisteD(M, M.T.x[i], M.T.z[i]) > 5, M.id)}});
 ok('las tres fachadas se reparten los escaparates: siempre hay una cerca y cada una cae en los suyos', () => {
   for (let x = -600; x < 9000; x += 37) {const n = Array.from({length: FACH}, (_, k) => sitioDe(k, x, 340)); n.forEach((q, k) => {assert.equal(((q % FACH) + FACH) % FACH, k); assert.ok(Math.abs(q * 340 - x) <= 340 * 1.5 + 1)}); assert.equal(new Set(n).size, 3)}
 });
