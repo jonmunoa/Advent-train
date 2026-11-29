@@ -101,7 +101,7 @@ export class Escenas {
   tren() {const v = V(); if (this.w) this.w.tren.cars[0].getWorldPosition(v); return v}
   /* posición del tren en el tramo de delante, cuando la máquina pasa por la x local dada; dir: hacia dónde va */
   frente(x) {const T = this.w.T, n = T.N, d = j => Math.sign(T.x[(j + 8) % n] - T.x[j]); let dir = 1, zm = -1e9; for (let j = 0; j < n; j++) if (Math.abs(T.x[j]) < 20 && T.z[j] > zm) {zm = T.z[j]; dir = d(j)} let b = 0, bd = 1e9; for (let j = 0; j < n; j++) {if (T.z[j] < zm - 12 || d(j) !== dir) continue; const q = Math.abs(T.x[j] - x * dir); if (q < bd) {bd = q; b = j}} return {s: b * T.ds, dir}}
-  ponTren(x) {if (!this.w) return 1; const q = this.frente(x); this.w.tren.s = q.s; return q.dir}
+  ponTren(x) {if (!this.w) return 1; const q = this.frente(x); this.w.agRecta(); this.w.tren.s = q.s; return q.dir}
   *mirando(s, ...fs) {yield* this.dur(s, () => {const p = this.tren(); fs.forEach(f => this.mirarA(f, p))})}
   /* plano del tren desde dentro del escaparate, por el lado del cristal */
   *planoTren(s, df = 20, dl = 12, dh = 5, fov = 34) {const P = V(), q = new THREE.Quaternion(), f = V(), l = V(), o = this.w.tren.cars[0]; let k = true; yield* this.dur(s, () => {o.getWorldPosition(P); o.getWorldQuaternion(q); f.set(1, 0, 0).applyQuaternion(q); l.set(0, 0, 1).applyQuaternion(q); if (l.z < 0) l.negate(); const c = V().copy(P).addScaledVector(f, df).addScaledVector(l, dl); c.y += dh; c.z = Math.min(c.z, -2); this.planoM(c, V(P.x, P.y + 3, P.z), fov, 9, k); k = false})}

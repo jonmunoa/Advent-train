@@ -177,13 +177,25 @@ body.dentro .mando{display:flex}
 .mw.tg[aria-pressed=false]{color:rgba(224,173,69,.7)}
 .mw.tg[aria-pressed=false]::before{background:#3a3326;box-shadow:none}
 @media (hover:hover){.mw:hover{background:#efc064}.mw.tg:hover,.mw.of:hover{background:rgba(22,32,66,.82)}}
-#mHint,#mDice{position:absolute;left:calc(100% - 4px);width:max-content;max-width:150px;margin:0;padding:9px 13px;border-radius:14px;background:rgba(10,16,38,.84);border:1px solid rgba(224,173,69,.5);color:var(--cream);font-size:13.500px;line-height:1.3;pointer-events:none;animation:mhint 520ms var(--ease-out) both}
-#mHint{top:38px}#mDice{bottom:4px}
+#mHint,#mDice,#agHint{position:absolute;left:calc(100% - 4px);width:max-content;max-width:150px;margin:0;padding:9px 13px;border-radius:14px;background:rgba(10,16,38,.84);border:1px solid rgba(224,173,69,.5);color:var(--cream);font-size:13.500px;line-height:1.3;pointer-events:none;animation:mhint 520ms var(--ease-out) both}
+#mHint{top:38px}#mDice{bottom:4px}#agHint{top:var(--agy,50%)}
+/* la aguja: el camino encendido es el que va a tomar el tren (verde, recto; ámbar, el ramal), como el farol de la palanca */
+.mw[hidden]{display:none}
+.mw.ag::before{content:none}
+.mw.ag{gap:5px}
+.mw.ag svg{width:11px;height:13px;flex:none;fill:none;stroke-width:2.600px;stroke-linecap:round;overflow:visible}
+.mw.ag path{stroke:rgba(224,173,69,.5);transition:stroke 160ms}
+.mw.ag[data-lado="0"] .a0{stroke:#9cf2b0}
+.mw.ag[data-lado="1"] .a1{stroke:#ffc24e}
+.mw.ag.pide svg{animation:agpide 560ms steps(2,jump-none) infinite}
+.mw.ag.pulsa{animation:mpulsaB 1.9s ease-out infinite}
+@keyframes agpide{50%{opacity:.25}}
+@keyframes mpulsaB{0%{box-shadow:0 0 0 0 rgba(224,173,69,.75)}70%,100%{box-shadow:0 0 0 12px rgba(224,173,69,0)}}
 @keyframes mhint{from{opacity:0;transform:translateX(-8px)}}
 @media (max-width:640px){.mando{left:6px}}
 @media (max-height:640px){.mk{--h:132px}}
 @media (max-height:470px){.mk{--h:116px}.mw.of{display:none}}
-@media (prefers-reduced-motion:reduce){.mk.pulsa .mh{animation:none}#mHint,#mDice{animation:none}.mh{transition:none}}
+@media (prefers-reduced-motion:reduce){.mk.pulsa .mh{animation:none}#mHint,#mDice,#agHint,.mw.ag.pulsa{animation:none}.mh{transition:none}}
 body.escena .mando,body.fondo .mando{display:none}
 
 /* la historia */

@@ -326,6 +326,61 @@ async def main():
         r = await pg.evaluate("({pulsa:document.getElementById('mK').classList.contains('pulsa'),hint:document.getElementById('mHint').hidden,vio:localStorage.getItem('advx-esc-mando')})")
         await pg.click('#mSil')
         check('tras usarlo, la pista y el brillo de la palanca se van y se recuerda', not r['pulsa'] and r['hint'] and r['vio'] == '1', str(r))
+        # la aguja: en esta maqueta (la 9) un atajo sale de la vía principal y vuelve a ella; se cambia tocándola, con el botón o con la Y
+        AGJ = "(()=>{const a=__esc.aguja(),b=document.getElementById('mAg');return {...a,cls:b.className,dice:document.getElementById('mDice').textContent,hint:!document.getElementById('agHint').hidden,vio:localStorage.getItem('advx-esc-aguja')}})()"
+        await pg.evaluate('__esc.mando(.4)')
+        try:
+            await pg.wait_for_function("!document.getElementById('agHint').hidden", timeout=15000)
+        except Exception:
+            pass
+        a = await pg.evaluate(AGJ)
+        check('en una maqueta con aguja sale el botón «Aguja» en el mando, recto y con su pista la primera vez', a['hay'] and a['boton'] and a['lado'] == 0 and a['dl'] == '0' and 'pulsa' in a['cls'] and a['hint'] and a['ruta'] in (0, 1), str(a))
+        # tocar la palanca (con el tren lejos) la cambia: el farol y las luces del camino pasan al atajo
+        await pg.evaluate("(()=>{const m=__esc.MU.get(__esc.E.k);if(m.tren.T!==m.T){__esc.aguja(0);for(let i=0;i<900&&m.tren.T!==m.T;i++)__esc.step(1/30)}m.tren.s=m.ag.s+150;const A=m.ag.st;__esc.vista.setCine(false);__esc.vista.look({t:[A.x,A.y+2,A.z-4],d:26,el:.45,az:1.45});__esc.step(1.2)})()")
+        a = await pg.evaluate(AGJ)
+        await pg.mouse.click(a['px'][0], a['px'][1])
+        b2 = await pg.evaluate(AGJ)
+        await pg.evaluate('__esc.step(1)')
+        c2 = await pg.evaluate(AGJ)
+        check('tocar la palanca cambia la aguja al atajo, lo dice y se mueve la pala', b2['lado'] == 1 and b2['dl'] == '1' and 'atajo' in b2['dice'] and await pg.evaluate('__esc.ultimoToque()') == 'aguja' and c2['pos'] == 1 and c2['u'] > .95 and 'pide' not in c2['cls'] and not c2['hint'] and c2['vio'] == '1', str([a['px'], b2, c2]))
+        VU = """(lado)=>{const m=__esc.MU.get(__esc.E.k),A=m.ag,R=A.ramal,k=R.N>>1,mt=m.ag.R[0],q=Math.round((A.s+A.m[0])/2/mt.ds),t0=m.tren.T;let ram=0,fue=0,salto=0,last=null,ruta=new Set();
+          for(let i=0;i<30*50;i++){__esc.step(1/30);const t=m.tren,P=t.cars.map(c=>c.position.clone());ruta.add(t.T===A.R[1]?1:0);if(last&&last.length===P.length)P.forEach((p,j)=>{salto=Math.max(salto,p.distanceTo(last[j]))});last=P;const c=P[0];if(Math.hypot(c.x-R.x[k],c.z-R.z[k])<3)ram++;if(Math.hypot(c.x-mt.x[q],c.z-mt.z[q])<3)fue++}
+          return {ram,fue,salto,lim:m.tren.v/30*1.6+.05,ruta:[...ruta],w:m.tren.wag.length,L:m.tren.T.L,LA:A.R[0].L}}"""
+        await pg.evaluate('__esc.mando(1)')
+        r1 = await pg.evaluate(VU, 1)
+        check('el tren va por el atajo, una vuelta entera y sin saltos', r1['ram'] > 0 and r1['fue'] == 0 and 1 in r1['ruta'] and r1['salto'] < r1['lim'] and r1['L'] < r1['LA'], str(r1))
+        await pg.keyboard.press('y')
+        a = await pg.evaluate(AGJ)
+        r0 = await pg.evaluate(VU, 0)
+        check('la Y la devuelve a recto y el tren vuelve a la vuelta de siempre, sin saltos', a['lado'] == 0 and r0['fue'] > 0 and 0 in r0['ruta'] and r0['salto'] < r0['lim'], str([a['lado'], r0]))
+        # con el tren encima no se mueve: se queda pedida (el botón parpadea) y cambia en cuanto pasa el último coche
+        await pg.evaluate("(()=>{const m=__esc.MU.get(__esc.E.k);__esc.mando(.4);m.tren.v=m.tren.vObj=6.2;m.tren.T=m.T;m.tren.s=m.ag.s-4;__esc.step(.1)})()")
+        await pg.click('#mAg')
+        await pg.evaluate('__esc.step(.2)')
+        a = await pg.evaluate(AGJ)
+        r = await pg.evaluate("(()=>{const m=__esc.MU.get(__esc.E.k),A=m.ag;let pasa=null,fin=null;for(let i=0;i<30*40;i++){__esc.step(1/30);const t=m.tren;if(pasa===null&&t.s>A.s+20)pasa=t.T===A.R[1]?1:0;if(fin===null&&A.pos===1)fin=+(t.s-A.s-t.len).toFixed(1)}return {pasa,fin,pide:document.getElementById('mAg').classList.contains('pide')}})()")
+        check('con el tren encima la aguja no se mueve: se queda pedida y cambia en cuanto pasa', a['lado'] == 1 and a['pos'] == 0 and a['bloq'] and 'pide' in a['cls'] and 'pase' in a['dice'] and r['pasa'] == 0 and r['fin'] is not None and -1 < r['fin'] < 4 and not r['pide'], str([a, r]))
+        # la cámara de cine sigue al tren aunque cambie de camino
+        r = await pg.evaluate("""(()=>{const V=__esc.vista,m=__esc.MU.get(__esc.E.k);V.setCine(true);__esc.step(1);let n=0,ve=0;
+          for(let i=0;i<900;i++){if(i===240)__esc.aguja(0);__esc.step(1/30,1/30,true);if(i%3===0){n++;const c=__esc.eng.camera;if(m.tren.cars.some((q,k)=>{const v=q.getWorldPosition(c.position.clone()).project(c);return Math.abs(v.x)<1&&Math.abs(v.y)<1&&v.z<1}))ve++}}return {n,ve,cine:V.cine,ruta:m.tren.T===m.ag.R[1]?1:0}})()""")
+        check('la cámara de cine no pierde el tren al cambiar la aguja', r['cine'] and r['ve'] > r['n'] * .88, str(r))
+        # al cambiar de escaparate la aguja vuelve a recto; en una maqueta sin aguja no hay botón
+        await pg.evaluate('__esc.aguja(1);__esc.step(.2)')
+        await pg.click('#bPrev')
+        await pg.wait_for_timeout(500)
+        await pg.evaluate('__esc.step(3)')
+        r = await pg.evaluate("({ag:__esc.aguja(),lado:__esc.mundo(8).ag.lado})")
+        await pg.click('#bNext')
+        await pg.wait_for_timeout(500)
+        await pg.evaluate('__esc.step(3)')
+        a = await pg.evaluate(AGJ)
+        check('al cambiar de escaparate la aguja vuelve a recto, y sin aguja no hay botón', not r['ag']['hay'] and not r['ag']['boton'] and r['lado'] == 0 and a['hay'] and a['boton'] and a['lado'] == 0 and a['dl'] == '0', str([r, a]))
+        if SHOTS:
+            await pg.evaluate("(()=>{const m=__esc.MU.get(__esc.E.k);__esc.aguja(1);m.tren.T=m.ag.R[1];m.tren.s=m.ag.s+60;__esc.vista.setCine(false);__esc.vista.look({t:[38,3,18],d:70,el:.62,az:1.6});__esc.step(1.5);__esc.hold(false)})()")
+            await pg.wait_for_timeout(600)
+            await shot('7b-aguja')
+            await pg.evaluate("__esc.hold(true);__esc.aguja(0)")
+        await pg.evaluate('__esc.mando(.4);__esc.vista.setCine(true);__esc.step(1)')
         JS = "(()=>{const t=__esc.MU.get(__esc.E.k).tren;return {luz:t.luz,n:t.lz?t.lz.length:0,off:t.lz?t.lz.every(([o,m,f])=>o.material===f):false,on:t.lz?t.lz.every(([o,m,f])=>o.material===m):false,pr:document.getElementById('mLuz').getAttribute('aria-pressed'),otros:[...__esc.MU].filter(([n,x])=>x.tren!==t).every(([n,x])=>x.tren.luz)}})()"
         await pg.click('#mLuz')
         await pg.evaluate('__esc.step(.1)')

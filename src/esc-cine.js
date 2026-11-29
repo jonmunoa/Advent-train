@@ -10,7 +10,7 @@ const ALTO = (r, h) => h || clamp(r * 1.7, 2.6, 11);                 // altura q
 
 export class Cine {
   constructor() {this.p = [0, 0, 0]; this.l = [0, 0, 0]; this.fov = 36; this.vistos = []; this.pl = null; this.t = 0; this.tipo = ''; this.num = 0}
-  empieza(M, {aspecto = 1.7, delante = false} = {}) {this.tk = M.taken.filter(q => ALTO(q[2], q[3]) > 2.65); this.M = M; this.T = M.T; this.as = aspecto; this.vistos = []; this.ult = null; this.elige(delante); this.corte = false; this.tT = 0}
+  empieza(M, {aspecto = 1.7, delante = false} = {}) {this.tk = M.taken.filter(q => ALTO(q[2], q[3]) > 2.65); this.M = M; this.T = M.tren.T; this.as = aspecto; this.vistos = []; this.ult = null; this.elige(delante); this.corte = false; this.tT = 0}
   /* punto de la vía a la distancia s, desplazado lat hacia un lado y up hacia arriba; el rumbo se promedia para que no dé tirones */
   en(s, lat = 0, up = 0, suave = 0) {
     const T = this.T, q = atM(T, mod(s, T.L)); let a = q.a, x = q.x, y = q.y, z = q.z;
@@ -43,7 +43,7 @@ export class Cine {
     return L;
   }
   /* ¿cae ese punto dentro de la obra de un puente? (arcos y pilas, del tablero al suelo) */
-  viaducto(x, y, z, r) {if (Math.abs(x) > BW || Math.abs(z) > BD) return false; const v = this.M.m.near(x, z, 5); return v.i >= 0 && v.d < r && this.T.k[v.i] === KB && y < this.T.y[v.i] + .4}
+  viaducto(x, y, z, r) {if (Math.abs(x) > BW || Math.abs(z) > BD) return false; const v = this.M.m.near(x, z, 5), U = this.M.m.U; return v.i >= 0 && v.d < r && U.k[v.i] === KB && y < U.y[v.i] + .4}
   /* se libra de meterse bajo el suelo */
   alza(c) {const g = this.suelo(c[0], c[2]) + 1.1; return c[1] < g ? [c[0], g, c[2]] : c}
   tapada(c, o) {const dx = o[0] - c[0], dy = o[1] - c[1], dz = o[2] - c[2], D = Math.hypot(dx, dz) || 1; for (let j = 1; j < 14; j++) {const u = j / 14, x = c[0] + dx * u, y = c[1] + dy * u, z = c[2] + dz * u; if (Math.abs(x) < BW && Math.abs(z) < BD && y < this.M.gy(x, z) + .35) return true; if (this.viaducto(x, y, z, 1.9) && Math.hypot(o[0] - x, o[2] - z) > 5) return true}
@@ -65,7 +65,10 @@ export class Cine {
   pone(dt) {const p = this.pl, t = Math.min(this.t, p.dur), c = this.alza(p.cam(t)), o = p.obj(t), n = dt === 0 ? 1 : 1 - Math.exp(-7 * dt), m = dt === 0 ? 1 : 1 - Math.exp(-9 * dt); const w = this.tT || 0, hx = Math.sin(w * .83) * .05 + Math.sin(w * 1.9) * .02, hy = Math.sin(w * 1.07 + 1) * .04; for (let i = 0; i < 3; i++) {this.p[i] = lerp(this.p[i], c[i], n); this.l[i] = lerp(this.l[i], o[i], m)} this.pv = [this.p[0] + hx, this.p[1] + hy, this.p[2]]; this.fov = p.fov(t)}
   /* un fotograma: deja p, l y fov; corte = este fotograma empieza otro plano */
   paso(dt, aspecto) {
-    this.as = aspecto; this.corte = false; this.t += dt; this.tT = (this.tT || 0) + dt; const p = this.pl, o = p.obj(this.t), c = this.p; this.ult = Math.atan2(o[2] - c[2], o[0] - c[0]);
+    this.as = aspecto; this.corte = false; this.t += dt; this.tT = (this.tT || 0) + dt;
+    // el tren ha cambiado de vuelta (una aguja): lo que se había planeado ya no vale; corte a otro plano (sin cortes seguidos)
+    if (this.T !== this.M.tren.T && this.t > .9) {this.T = this.M.tren.T; this.elige(false); return this}
+    const p = this.pl, o = p.obj(this.t), c = this.p; this.ult = Math.atan2(o[2] - c[2], o[0] - c[0]);
     // si el tren se ha perdido de vista, no se espera al final del plano
     this.ck = (this.ck || 0) + dt; if (this.ck > .25) {this.ck = 0; const tun = !p.libre && this.enTunel(this.s() + (p.suj || -3)), mal = p.boca ? false : tun || this.tapada(this.p, o); this.mal = mal ? this.mal + .25 : 0}
     // si el mando cambia la velocidad del tren, el plano ya no cuadra: cuando se queda quieta un momento, corte a otro pensado para la nueva
