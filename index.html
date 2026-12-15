@@ -25,6 +25,15 @@
 <body>
 <canvas id="c" aria-label="Mundo 3D del juego"></canvas>
 
+<dialog id="album" aria-labelledby="albumTitle">
+  <button type="button" id="closeAlbum" aria-label="Cerrar álbum">×</button>
+  <h2 class="slab" id="albumTitle">Mi álbum</h2>
+  <p id="albumCount"></p>
+  <canvas id="postcard" width="1080" height="720" aria-label="Postal ilustrada del circuito"></canvas>
+  <p id="cardInfo" aria-live="polite"></p>
+  <div id="albumGrid"></div>
+  <div class="cardActions"><button id="saveCard">Guardar PNG</button><button id="rideCard"></button></div>
+</dialog>
 <section class="scr on" id="home" aria-label="Calendario de Adviento">
   <div class="board">
     <svg class="art" id="art" viewBox="0 0 1200 1400" preserveAspectRatio="xMidYMin slice" aria-hidden="true"></svg>
@@ -37,9 +46,10 @@
           <button class="stamp" id="bSfx" aria-label="Sonido"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/><path class="of" d="M17 9l5 6M22 9l-5 6"/></svg></button>
         </div>
       </div>
-      <p class="tagl">24 puertas, 24 circuitos de tren de juguete bajo el árbol. Exprime las curvas sin perder los regalos, carga el turbo, encadena campanas, bate a tu fantasma y gana el oro.</p>
-      <div class="today"><div class="pin slab" id="tPin">1</div><p id="tTxt"></p></div>
+      <p class="tagl">24 circuitos bajo el árbol. Llega con los regalos a salvo y colecciona una postal por cada viaje distinto.</p>
+      <button class="today" id="playToday"><span class="pin slab" id="tPin">1</span><span id="tTxt"></span><span class="playLabel">Jugar →</span></button>
       <p class="hstats" id="hStats"></p>
+      <button class="albumLink" id="bAlbum"></button>
       <div class="cal" id="cal"></div>
       <section class="ligas" id="ligas" hidden aria-label="Ligas de amigos"></section>
       <label class="devrow"><input type="checkbox" id="dev"> Modo pruebas: abrir todas las puertas</label>
@@ -91,6 +101,7 @@
       <div class="tbody">
         <p class="lbl" id="eName">Alrededor del árbol</p>
         <div class="bigtime mono" id="eTime">0:00.0</div><p class="edelta" id="eDelta"></p><p class="ehint" id="eHint"></p><div class="stars" id="eStars"></div><p class="ehint unlock" id="eUnlock"></p>
+        <button class="albumLink" id="eCard"></button>
         <div class="fields" id="eFields"></div>
         <form class="sign" id="fName"><label>Firma del maquinista<input id="iName" maxlength="16" placeholder="Tu nombre" autocomplete="nickname" required></label><button class="btnS" type="submit" id="bSave">Fichar tiempo</button></form>
         <div class="ltabs dark" id="eTabs"></div><div class="dep"><h4><span id="depT">LLEGADAS · DÍA 1</span><span>TIEMPO</span></h4><div id="eLB"></div></div>

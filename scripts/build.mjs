@@ -40,6 +40,7 @@ function grafo(entrada) {
 }
 for (const page of ['index.html', 'adviento.html']) {
   let html = readFileSync(join(out, page), 'utf8'); const ent = html.match(/<script type="module" src="([^"]+)"><\/script>/), mapa = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+  if (page === 'index.html') html = html.replace('href="index.html"', 'href="adviento.html"');
   if (!ent || !mapa) continue; const {imports} = JSON.parse(mapa[1]), {locales, fuera} = grafo(ent[1]);
   const cdn = fuera.map(q => imports[q] || Object.entries(imports).filter(([k]) => k.endsWith('/') && q.startsWith(k)).map(([k, v]) => v + q.slice(k.length))[0]).filter(Boolean);
   const links = [...cdn, ...locales.filter(f => f !== ent[1])].map(h => `<link rel="modulepreload" href="${h}">`).join('\n');

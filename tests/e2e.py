@@ -162,7 +162,7 @@ async def main():
         if SHOTS:
             OUT.mkdir(exist_ok=True)
             await pg.screenshot(path=str(OUT / '1-calendario.png'))
-        await pg.evaluate("document.querySelector('.door.today').click()")
+        await pg.evaluate("document.querySelector('.door[data-d=\"1\"]').click()")
         # con SwiftShader y una captura justo antes, Chromium tarda más en el primer render (en un navegador real no pasa)
         await pg.wait_for_function("document.getElementById('pre').classList.contains('on')", polling=500, timeout=420000)
         if SHOTS:
@@ -200,6 +200,11 @@ async def main():
         check('el texto de compartir lleva las estrellas', '⭐⭐⭐' in txt)
         fields = await pg.evaluate("document.getElementById('eFields').textContent")
         check('la llegada muestra los regalos', 'Regalos3/3' in fields.replace(' ', ''), fields)
+
+        await pg.evaluate("document.getElementById('eCard').click()")
+        check('la primera llegada desbloquea su postal', await pg.locator('#postcard').is_visible()
+              and await pg.locator('#albumGrid .got').count() == 1)
+        await pg.evaluate("document.getElementById('closeAlbum').click()")
 
         # 1b) fantasma codificado: ida y vuelta y enlace de reto con nombre
         await pg.fill('#iName', 'Ane')
