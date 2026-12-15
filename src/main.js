@@ -1,3 +1,4 @@
+import {dibujaPostal} from './postales.js';
 import * as THREE from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
@@ -83,7 +84,14 @@ const camera=new THREE.PerspectiveCamera(60,1,0.1,4000);
  const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(es,0.03).texture;pm.dispose();scene.environmentIntensity=0.55}
 const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(innerWidth,innerHeight,{type:THREE.HalfFloatType,samples:coarse?0:4}));
 composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.75,0.55,0.86);
+// Mantener el detalle de la vía a resolución nativa y difuminar solo el resplandor.
+class BloomLimitado extends UnrealBloomPass {
+  setSize(w,h){
+    const scale=Math.min(1,(coarse?720:1280)/Math.max(w,h));
+    super.setSize(Math.round(w*scale),Math.round(h*scale));
+  }
+}
+const bloom=new BloomLimitado(new THREE.Vector2(256,256),0.52,0.45,0.96);
 const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},t:{value:0},blur:{value:0},tilt:{value:0},focus:{value:.52},asp:{value:1},flash:{value:0}},
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`uniform sampler2D tDiffuse;uniform float t,blur,tilt,focus,asp,flash;varying vec2 vUv;
@@ -91,11 +99,12 @@ const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},t:{value:0},blur:{va
   void main(){vec4 c=texture2D(tDiffuse,vUv);vec2 d=vUv-.5;
   if(tilt>0.001){float r=smoothstep(.16,.55,abs(vUv.y-focus))*tilt*.009;if(r>0.0004){vec3 a=c.rgb;for(int i=1;i<10;i++){float an=float(i)*2.39996;float rr=sqrt(float(i))/3.;a+=texture2D(tDiffuse,vUv+vec2(cos(an)/asp,sin(an))*rr*r).rgb;}c.rgb=a/10.;}}
   if(blur>0.0005){vec3 a=c.rgb;for(int i=1;i<6;i++)a+=texture2D(tDiffuse,vUv-d*blur*float(i)).rgb;c.rgb=a/6.;}
-  float v=smoothstep(.95,.3,length(d*vec2(1.15,1.)));c.rgb*=mix(.5,1.,v);
-  float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(c.rgb,c.rgb*vec3(.92,.96,1.12),smoothstep(.3,0.,l)*.5);c.rgb=mix(c.rgb,c.rgb*vec3(1.1,1.,.86),smoothstep(.4,1.5,l)*.5);
-  c.rgb=mix(vec3(l),c.rgb,1.14);c.rgb+=flash*vec3(1.,.9,.7);c.rgb+=(h(vUv*977.+fract(t))-.5)*.012;gl_FragColor=c;}`});
+  float v=1.-smoothstep(.3,.95,length(d*vec2(1.15,1.)));c.rgb*=mix(.65,1.,v);
+  float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(c.rgb,c.rgb*vec3(.92,.96,1.12),(1.-smoothstep(0.,.3,l))*.5);c.rgb=mix(c.rgb,c.rgb*vec3(1.1,1.,.86),smoothstep(.4,1.5,l)*.5);
+  c.rgb=mix(vec3(l),c.rgb,1.14);c.rgb+=flash*vec3(1.,.9,.7);c.rgb+=(h(vUv*977.+fract(t))-.5)*.004;gl_FragColor=c;}`});
 composer.addPass(bloom);composer.addPass(grade);composer.addPass(new OutputPass());
-function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(dynPR);composer.setPixelRatio(dynPR);renderer.setSize(w,h,false);composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();grade.uniforms.asp.value=w/h}
+let redraw=true;
+function resize(){redraw=true;const w=innerWidth,h=innerHeight;renderer.setPixelRatio(dynPR);composer.setPixelRatio(dynPR);renderer.setSize(w,h,false);composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();grade.uniforms.asp.value=w/h}
 addEventListener('resize',resize);resize();
 const dbg=DEBUG?Object.assign(document.body.appendChild(document.createElement('div')),{id:'dbg'}):null;
 if(dbg){renderer.info.autoReset=false;Object.assign(dbg.style,{position:'fixed',left:'50%',top:'calc(4px + env(safe-area-inset-top))',transform:'translateX(-50%)',zIndex:99,font:'700 11px/1.3 JetBrains Mono,monospace',color:'#fff',background:'rgba(0,0,0,.6)',padding:'3px 8px',pointerEvents:'none',whiteSpace:'nowrap'})}
@@ -162,9 +171,27 @@ const warmFill=new THREE.DirectionalLight(0xffa060,0.42);scene.add(warmFill,warm
 const SN=coarse?450:900,snowP=new Float32Array(SN*3),snowS=new Float32Array(SN);{const r=rng(4);for(let i=0;i<SN;i++){snowP[i*3]=(r()-.5)*160;snowP[i*3+1]=r()*70;snowP[i*3+2]=(r()-.5)*160;snowS[i]=0.5+r()*0.8}}
 const snowG=new THREE.BufferGeometry();snowG.setAttribute('position',new THREE.BufferAttribute(snowP,3));snowG.setAttribute('sz',new THREE.BufferAttribute(snowS,1));
 const flakeTex=canvasTex(64,64,(g,w,h)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.25,'rgba(255,255,255,.9)');r.addColorStop(.6,'rgba(255,255,255,.25)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=2.2;for(let k=0;k<6;k++){const a=k*Math.PI/3;g.beginPath();g.moveTo(32,32);g.lineTo(32+Math.cos(a)*26,32+Math.sin(a)*26);g.stroke()}},'flake');
-const snowU={map:{value:flakeTex},px:{value:1},t:{value:0}};
+const snowU={drift:{value:0},map:{value:flakeTex},px:{value:1},t:{value:0}};
 const snow=new THREE.Points(snowG,new THREE.ShaderMaterial({uniforms:snowU,transparent:true,depthWrite:false,
-  vertexShader:'uniform float px,t;attribute float sz;varying float vA;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);float d=-mv.z;gl_PointSize=clamp(sz*px*80./d,1.,4.*px);vA=smoothstep(4.,12.,d)*smoothstep(130.,60.,d)*.85;gl_Position=projectionMatrix*mv;}',
+  vertexShader:`
+    uniform float px,t,drift;
+    attribute float sz;
+    varying float vA;
+    void main(){
+      // Volumen periódico alrededor de la cámara, sin actualizar buffers por fotograma.
+      vec3 p=position;
+      float phase=p.z+sz*12.;
+      p.x+=drift+sin(t*.65+phase)*.7;
+      p.y-=t*(.45+sz*.85);
+      vec3 extent=vec3(160.,70.,160.);
+      vec3 low=cameraPosition-vec3(80.,25.,80.);
+      p=low+mod(p-low,extent);
+      vec4 mv=viewMatrix*vec4(p,1.);
+      float d=max(.1,-mv.z);
+      gl_PointSize=clamp(sz*px*106./d,1.,6.*px);
+      vA=smoothstep(3.,10.,d)*(1.-smoothstep(48.,80.,d))*(.72+.22*sin(t*2.+phase));
+      gl_Position=projectionMatrix*mv;
+    }`,
   fragmentShader:'uniform sampler2D map;varying float vA;void main(){float a=texture2D(map,gl_PointCoord).a*vA;if(a<.02)discard;gl_FragColor=vec4(vec3(.96,.98,1.),a);}'}));snow.frustumCulled=false;scene.add(snow);
 
 /* ================= materiales ================= */
@@ -693,7 +720,7 @@ async function loadGhost2(){if(CH&&CH.day===DAY.d){GH={...CH,src:'amigo'};return
     else{const g=await decodeGhost(raw);GH={...g,src:'propio',code:raw}}ghostCache[DAY.d]=GH}catch(e){GH=null}}
 function newRun(){G={dist:0,v:0,stress:0,time:0,pen:0,lost:0,slip:0,reload:0,bells:0,combo:0,bestCombo:0,bonus:0,vmax:0,ci:0,bi:0,di:0,route:0,drops:0,dbonus:0,drafted:false,draft:false,wantShort:false,chuff:0,cd:0,smokeAcc:0,tb:0,turbo:0,turbos:0,gv:[],gAcc:0,gLast:0,heldAtGo:false,ps:false,fin:0,splits:[]};
   cars.forEach((c,i)=>{if(i){const g=c.userData.gift;g.visible=true;g.scale.setScalar(g.userData.s0);g.position.z=0;g.rotation.set(0,i,0);delete c.userData.pop}});
-  loose.forEach(L=>scene.remove(L.o));loose.length=0;fly=null;if(flyer)flyer.visible=false;BELLS.forEach(b=>{b.st=0;b.g.visible=true;b.g.scale.setScalar(1);b.rg.visible=true});ghost.visible=!!GH;ghostLook();
+  loose.forEach(L=>scene.remove(L.o));loose.length=0;fly=null;if(flyer)flyer.visible=false;BELLS.forEach(b=>{b.st=0;b.b.material=M.bell;b.g.visible=true;b.g.scale.setScalar(1);b.rg.visible=true});ghost.visible=!!GH;ghostLook();
   BELLS.forEach((b,i)=>{const el=$('mb'+i);if(el)el.setAttribute('fill','#6fe39a')});
   DROPS.forEach(o=>{o.st=0;o.ring.visible=true;const el=$('md'+o.i);if(el)el.setAttribute('fill','#5ad1ff')});dflyQ.length=0;dflys.forEach(f=>f.visible=false);
   T=TM;setRoute(0)}
@@ -864,14 +891,61 @@ document.addEventListener('click',e=>{const t=e.target;let c;
   else if((c=t.closest('[data-liga-inv]'))){const l=ligas().find(x=>x.code===c.dataset.ligaInv);if(l)inviteLiga(l)}
   else if((c=t.closest('[data-liga-out]'))){leaveLiga(c.dataset.ligaOut);renderLigas()}});
 document.addEventListener('submit',e=>{if(e.target.id!=='fLiga')return;e.preventDefault();const n=$('iLiga').value;const l=joinLiga(newLigaCode(),n);renderLigas();if(l){$('ligaMsg').textContent=`Liga «${l.name}» creada. Invita a los tuyos: entran al abrir el enlace y cuentan desde su primer tiempo fichado.`}});
+const recordOf=d=>Number(store.get('advx-best-'+d))||0;
+const collected=()=>DAYS.filter(({d})=>recordOf(d)>0).length;
+function openAlbum(d){
+  const dialog=$('album'), count=collected(), best=recordOf(d);
+  $('albumCount').textContent=count===24?'¡Colección completa!':count+' de 24 postales';
+  $('albumGrid').innerHTML=DAYS.map(day=>{
+    const got=recordOf(day.d)>0, locked=!got&&!isOpen(day.d);
+    const status=got?'Conseguida':locked?'Cerrada':'Pendiente';
+    return `<button type="button" data-day="${day.d}" class="${got?'got':''}"
+      aria-label="Día ${day.d}. ${status}" aria-pressed="${day.d===d}" ${locked?'disabled':''}>${day.d}</button>`;
+  }).join('');
+  const card=$('postcard');
+  card.hidden=!best;
+  $('saveCard').hidden=!best;
+  $('rideCard').hidden=!isOpen(d);
+  $('cardInfo').textContent=best?`${DAYS[d-1].name} · ${fmt(best)} · ${popc(starsOf(d))}/3 estrellas`:
+    `Termina «${DAYS[d-1].name}» para conseguir esta postal.`;
+  if(best){
+    dibujaPostal(card,DAYS[d-1],fmt(best),starTxt(starsOf(d)),previews[d]||previewPath(d));
+    $('saveCard').onclick=()=>{
+      const a=document.createElement('a');
+      a.download='adviento-express-'+d+'.png';
+      a.href=card.toDataURL();a.click();
+    };
+  }
+  $('rideCard').textContent=best?'Volver a correr':'Correr el día '+d;
+  $('rideCard').onclick=()=>{
+    if(busy||!isOpen(d))return;
+    dialog.close();
+    if(mode==='end'&&DAY.d===d){startRace(true);return}
+    if(mode==='end')goHome();
+    const door=document.querySelector(`.door[data-d="${d}"]`);
+    door.scrollIntoView({block:'center'});
+    door.click();
+  };
+  if(!dialog.open)dialog.showModal();
+  else $('albumGrid').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+}
+$('albumGrid').onclick=e=>{if(e.target.dataset.day)openAlbum(+e.target.dataset.day)};
+$('playToday').onclick=()=>document.querySelector('.door.today').click();
+$('bAlbum').onclick=()=>{
+  const latest=DAYS.filter(({d})=>recordOf(d)).at(-1);
+  openAlbum(recordOf(todayDay())?todayDay():latest?.d||todayDay());
+};
+$('eCard').onclick=()=>openAlbum(DAY.d);
+$('closeAlbum').onclick=()=>$('album').close();
 function renderHome(){renderLigas();
+  $('bAlbum').textContent='Álbum de postales · '+collected()+'/24';
   const now=new Date(),td=todayDay(),pre=now.getMonth()<11,ds=now.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}),left=Math.ceil((new Date(now.getFullYear(),11,1)-now)/864e5);
   $('tPin').textContent=td;{const n=totalStars(),rc=racha();$('hStats').innerHTML=(n?`<span>⭐ <b>${n}</b>/72 estrellas</span>`:'<span>Gana hasta 3 ⭐ por puerta: oro, todas las campanas y el reto del día.</span>')+(rc?`<span>🔥 Racha de <b>${rc}</b> ${rc===1?'día':'días'}</span>`:'')}
-  $('tTxt').innerHTML=pre?`Hoy es <b>${esc(ds)}</b>. Faltan ${left} ${left===1?'día':'días'} para la primera puerta: abre la <b>1</b> para calentar motores.`:`Hoy es <b>${esc(ds)}</b>. Toca abrir la puerta <b>${td}</b>: <b>${esc(DAYS[td-1].name)}</b>.`;
+  $('tTxt').innerHTML=pre?`Hoy es <b>${esc(ds)}</b>. Faltan ${left} ${left===1?'día':'días'} para la primera puerta: abre la <b>1</b> para calentar motores.`:`Hoy es <b>${esc(ds)}</b>. <br>${esc(DAYS[td-1].name)}`;
   $('cal').innerHTML=ORDER.map(d=>{const D=DAYS[d-1],open=isOpen(d),b=store.get('advx-best-'+d),md=+store.get('advx-medal-'+d)||0,isT=d===td,played=!!b&&open;
-    if(!previews[d])previews[d]=previewPath(d);
-    const inner=`<div class="in"><svg viewBox="0 0 120 100"><path d="${previews[d]}" fill="none" stroke="#e0ad45" stroke-width="3" stroke-linejoin="round"/></svg><span>${esc(D.name)}${b?'<br>Récord '+fmt(+b):''}</span>${md?`<i class="med m${md}" title="Medalla de ${MEDN[md]}"></i>`:''}</div>`;
-    return `<button class="door ${SPAN[d]||''} d${d%5} ${open?'':'lock'} ${isT?'today':''} ${played&&!isT?'open':''}" data-d="${d}" aria-label="Puerta ${d}${open?'':' (cerrada)'}">${inner}<div class="flap"><div class="face"><span class="num ${d%3===1?'s':'slab'}">${d}</span>${md?`<i class="med m${md}"></i>`:''}${starsOf(d)?`<i class="dst">${starTxt(starsOf(d))}</i>`:''}</div><div class="back"></div></div>${isT?'<span class="rib">¡Ábreme!</span>':''}</button>`}).join('');
+    if(open&&!previews[d])previews[d]=previewPath(d);
+    const inner=`<div class="in"><svg viewBox="0 0 120 100"><path d="${previews[d]||''}" fill="none" stroke="#e0ad45" stroke-width="3" stroke-linejoin="round"/></svg><span>${esc(D.name)}${b?'<br>Récord '+fmt(+b):''}</span>${md?`<i class="med m${md}" title="Medalla de ${MEDN[md]}"></i>`:''}</div>`;
+    return `<button class="door ${SPAN[d]||''} d${d%5} ${open?'':'lock'} ${isT?'today':''} ${played&&!isT?'open':''}" data-d="${d}" aria-label="Puerta ${d}${open?'':' (cerrada)'}">${inner}<div class="flap"><div class="face"><span class="num ${d%3===1?'s':'slab'}">${d}</span>${md?`<i class="med m${md}"></i>`:''}${starsOf(d)?`<i class="dst">${starTxt(starsOf(d))}</i>`:''}</div><div class="back"></div></div>${isT?'<span class="rib">Hoy</span>':''}</button>`}).join('');
 }
 $('cal').addEventListener('click',e=>{const b=e.target.closest('.door');if(!b||busy)return;const d=+b.dataset.d;au();
   if(!isOpen(d)){b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake');tone(200,0.15,'square',0.04);const t=document.createElement('span');t.className='tip';t.textContent='Se abre el '+d+' de diciembre';b.appendChild(t);setTimeout(()=>t.remove(),1600);return}
@@ -937,6 +1011,8 @@ function showEnd(){
   store.set('advx-stars-'+DAY.d,nowStars);markRacha(DAY.d);G.stars=won;
   const fresh=Object.values(LOOKS).flat().filter(it=>unlocked(it)&&!before.includes(it));
   $('eStars').innerHTML=starRows(won,won&~prevStars);$('eUnlock').textContent=fresh.length?'¡Desbloqueado en la cochera: '+fresh.map(x=>x.n).join(', ')+'!':'';
+  $('eCard').hidden=!recordOf(DAY.d);
+  $('eCard').textContent=prev?'Ver postal del día '+DAY.d:'¡Nueva postal! · Ver colección';
   $('eNo').textContent=`Día ${DAY.d} de 24`;$('eName').textContent=DAY.name;$('eTime').textContent=fmt(total);$('depT').textContent='LLEGADAS · DÍA '+DAY.d;
   const dPrev=prev?total-prev:null;
   const vs=GH&&GH.src==='amigo'?GH:null;
@@ -994,7 +1070,7 @@ function press(on){if(!racing()){input.thr=false;return}
 [canvas,$('pedal')].forEach(el=>{el.addEventListener('pointerdown',e=>{if(!racing())return;e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}press(true)});
   ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>press(false)));el.addEventListener('contextmenu',e=>e.preventDefault())});
 const GK=[' ','ArrowUp','w','W'],BK=['ArrowDown','s','S'];
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||$('album').open)return;
   if(GK.includes(e.key)&&racing()){e.preventDefault();if(!e.repeat)press(true)}
   else if(BK.includes(e.key))input.brk=true;
   else if((e.key==='e'||e.key==='E'||e.key==='Shift')&&mode==='race'){e.preventDefault();turbo()}
@@ -1020,13 +1096,12 @@ function fx(dt,t){
   while(G.smokeAcc>1){G.smokeAcc-=1;puff(ch,tmpV2.set((Math.random()-.5)*0.8,(tOn?6:4.2)+Math.random(),(Math.random()-.5)*0.8),tOn?1.6:1,so,1.7)}
   smoke.forEach(p=>{if(p.life<=0)return;p.life-=dt/(p.ml||1.7);if(p.life<=0){p.s.visible=false;return}p.s.position.addScaledVector(p.v,dt);p.v.multiplyScalar(Math.exp(-0.6*dt));p.sz+=dt*1.7;p.s.scale.setScalar(p.sz);p.s.material.opacity=p.life*p.op});
   for(let i=0;i<SPK;i++){const s=spk[i];if(s.life<=0){spkP[i*3+1]=-99;continue}s.life-=dt;s.v.y-=18*dt;spkP[i*3]+=s.v.x*dt;spkP[i*3+1]+=s.v.y*dt;spkP[i*3+2]+=s.v.z*dt}spkG.attributes.position.needsUpdate=true;
-  snowU.px.value=renderer.getPixelRatio();snowU.t.value=t;
+  snowU.px.value=renderer.getPixelRatio();snowU.t.value+=dt;snowU.drift.value=(snowU.drift.value+WIND*dt)%160;
   {const inT=TUN&&G&&racing()&&G.route===0&&G.dist>TUN.s0-6&&G.dist<TUN.s1+4;LT=lerp(LT,modLight()*(inT?0.22:1),1-Math.exp(-3*dt));hemi.intensity=0.42*LT;key.intensity=1.25*LT;if(scene.environment)scene.environmentIntensity=0.5*LT;
    if(TUN)TUN.st.material.color.setScalar(1.6+Math.sin(t*3)*0.5)}
   if(dflyQ.length)dflyStep(dt);
   DROPS.forEach(o=>{if(o.st===0){o.ring.rotation.z=t*1.5;const ok=G&&G.v<=DROP_V+DROP_TOL;o.ring.material.color.setRGB(ok?.4:3,ok?1.8:1,ok?3:.3)}else if(o.st===2)o.ring.visible=false});
-  const cp=camera.position;for(let i=0;i<SN;i++){let y=snowP[i*3+1]-dt*(0.8+(i%5)*0.15);if(y<cp.y-25)y+=70;if(y>cp.y+45)y-=70;snowP[i*3+1]=y;let x=snowP[i*3]+Math.sin(t*0.6+i)*dt*0.4+WIND*dt;if(x-cp.x>80)x-=160;if(x-cp.x<-80)x+=160;snowP[i*3]=x;let z=snowP[i*3+2];if(z-cp.z>80)z-=160;if(z-cp.z<-80)z+=160;snowP[i*3+2]=z}
-  snowG.attributes.position.needsUpdate=true;
+
   if(treeParts){treeParts.phases.forEach((m,i)=>m.material.color.setScalar(0.45+0.55*Math.max(0,Math.sin(t*2.2+i*2.1))));treeParts.star.rotation.y=t*0.6}
   arches.forEach((a,k)=>a.forEach((m,i)=>m.material.color.setScalar((Math.floor(t*2.5+k)+i)%2?1:0.25)));
   eaveLights.forEach((m,i)=>m.material.color.setScalar(0.5+0.5*Math.max(0,Math.sin(t*1.6+i*3.1))));
@@ -1039,7 +1114,10 @@ function fx(dt,t){
     else if(a.k==='ginger'){o.getWorldPosition(tmpV);const d=tmpV.distanceTo(tp);const hop=d<28?Math.abs(Math.sin(t*9+a.ph))*1.3:0;o.position.y=a.y+hop;o.rotation.z=d<28?Math.sin(t*9+a.ph)*0.25:0}
     else if(a.k==='flake'){o.rotation.y+=dt*0.4;o.rotation.x=Math.sin(t*0.5+a.ph)*0.3;o.position.y=a.y+Math.sin(t*0.7+a.ph)*2}
     else if(a.k==='nut'){const d=ST[a.j]?Math.hypot(ST[a.j].x-tp.x,ST[a.j].z-tp.z):99;o.rotation.y=a.base+(d<30?Math.sin(t*6)*0.35:0)}});
-  BELLS.forEach(b=>{if(b.st===0){b.g.position.y=7.2+Math.sin(t*2+b.ph)*0.4;b.b.rotation.z=Math.sin(t*3+b.ph)*0.25;const ok=G&&G.v>=b.v;b.rg.material.color.setRGB(ok?.6:3,ok?3:1.2,ok?1:.3);b.rg.rotation.z=t}
+  BELLS.forEach(b=>{
+    // Una campana junto a la cámara puede tapar la locomotora en vertical.
+    if(b.st!==1)b.g.scale.setScalar(sstep(9,17,camera.position.distanceTo(b.g.position)));
+    if(b.st===0){b.g.position.y=7.2+Math.sin(t*2+b.ph)*0.4;b.b.rotation.z=Math.sin(t*3+b.ph)*0.25;const ok=G&&G.v>=b.v;b.rg.material.color.setRGB(ok?.6:3,ok?3:1.2,ok?1:.3);b.rg.rotation.z=t}
     else if(b.st===1){const sc=b.g.scale.x;if(sc>0.01){b.g.scale.setScalar(Math.max(0.001,sc-dt*3));b.g.position.y+=dt*8;b.rg.visible=false}else b.g.visible=false}
     else if(b.st===2){b.rg.visible=false;b.b.material=M.dark}});
   fireworks.visible=true;
@@ -1061,14 +1139,15 @@ function adapt(raw,now){fA+=raw;fN++;if(now-lastAdj<1500||fN<40)return;const avg
   if(avg>1/34&&dynPR<=0.6&&renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;bloom.enabled=false;scene.traverse(o=>{if(o.material)o.material.needsUpdate=true})}}
 function loop(now){
   const raw=(now-last)/1000,dt=Math.min(0.05,raw);last=now;const t=now/1000;
-  if(world&&mode!=='home'&&G){
+  if(world&&mode!=='home'&&G&&!$('album').open&&(mode!=='paused'||redraw)){
+    redraw=false;
     if(mode==='count'){countdown(dt);poseTrain(0,0)}
     else if(mode==='race')race(dt);
     else if(mode==='finish')finishStep(dt);
     else if(mode==='end'){G.v=Math.max(0,G.v-6*dt);const ds=G.v*dt;G.dist+=ds;spinWheels(ds);poseTrain(G.dist,0)}
     if(mode!=='paused'){fx(dt*timeScale,t);if(!window.__advFreezeCam)updateCam(dt)}
     if(racing())hud();
-    windSet(G.v);
+    if(mode!=='paused')windSet(G.v);
     if(flashT>0){flashT-=dt;if(flashT<=0)$('msg').classList.remove('on')}
     if(dbg)renderer.info.reset();
     composer.render(dt);dbgFrame(raw);
